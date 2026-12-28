@@ -145,6 +145,53 @@ class SoundEngine {
       this.playTone(freq, freq * 0.96, 0.28, 'sine', 0.14, idx * 0.16);
     });
   }
+
+  /** FEVER TIME 突入 */
+  public playFeverStart(): void {
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    notes.forEach((freq, idx) => {
+      this.playTone(freq, freq * 1.03, 0.18, 'triangle', 0.16, idx * 0.05);
+    });
+  }
+
+  /** レベルアップ祝福 */
+  public playLevelUp(): void {
+    const notes = [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.5];
+    notes.forEach((freq, idx) => {
+      this.playTone(
+        freq,
+        freq,
+        idx === notes.length - 1 ? 0.52 : 0.14,
+        'triangle',
+        0.18,
+        idx * 0.075,
+      );
+    });
+  }
+
+  /** 宝箱開封 */
+  public playChestOpen(tier: 'wood' | 'gold' | 'rainbow'): void {
+    const base = tier === 'rainbow' ? 659.25 : tier === 'gold' ? 587.33 : 493.88;
+    this.playTone(base, base * 1.5, 0.2, 'triangle', 0.18, 0);
+    this.playTone(base * 1.25, base * 2, 0.25, 'sine', 0.16, 0.09);
+    if (tier !== 'wood') {
+      this.playTone(base * 2, base * 2.5, 0.34, 'sine', 0.15, 0.18);
+    }
+  }
+
+  /** 小判チャリン */
+  public playCoin(): void {
+    this.playTone(1318.5, 1760, 0.09, 'sine', 0.12, 0);
+    this.playTone(1760, 2093, 0.14, 'sine', 0.12, 0.06);
+  }
+
+  /** 漢字カード進化 */
+  public playCardEvolve(): void {
+    const notes = [659.25, 783.99, 1046.5, 1567.98];
+    notes.forEach((freq, idx) => {
+      this.playTone(freq, freq * 1.02, 0.22, 'sine', 0.15, idx * 0.07);
+    });
+  }
 }
 
 export const sound = new SoundEngine();

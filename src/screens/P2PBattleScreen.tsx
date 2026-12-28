@@ -13,6 +13,7 @@ import type {
   QuestionResultRecord,
   TrayPiece,
 } from '../types/game';
+import { rollChestReward } from '../data/progression';
 import {
   buildTrayParts,
   calculateGuardedDamage,
@@ -224,14 +225,16 @@ export const P2PBattleScreen: React.FC<P2PBattleScreenProps> = ({
       setFinished(true);
       clearGuardTimers();
 
-      const { next, newlyUnlockedBadges, revengeClearedKanji } =
-        applyBattleResults(save, resultsRef.current, maxComboRef.current, {
-          p2pOutcome: outcome,
-        });
-      onUpdateSave(next);
+      const applied = applyBattleResults(save, resultsRef.current, maxComboRef.current, {
+        p2pOutcome: outcome,
+      });
+      onUpdateSave(applied.next);
 
       if (outcome === 'win') sound.playVictory();
       else if (outcome === 'lose') sound.playDefeat();
+
+      const chestReward =
+        outcome === 'win' ? rollChestReward(true) : undefined;
 
       onFinish({
         mode: mode === 'hp' ? 'p2p-hp' : 'p2p-score',
@@ -242,8 +245,18 @@ export const P2PBattleScreen: React.FC<P2PBattleScreenProps> = ({
         opponentName,
         maxCombo: maxComboRef.current,
         results: [...resultsRef.current],
-        newlyUnlockedBadges,
-        revengeClearedKanji,
+        newlyUnlockedBadges: applied.newlyUnlockedBadges,
+        revengeClearedKanji: applied.revengeClearedKanji,
+        gainedExp: applied.gainedExp,
+        gainedKoban: applied.gainedKoban,
+        prevExp: applied.prevExp,
+        newExp: applied.newExp,
+        prevLevel: applied.prevLevel,
+        newLevel: applied.newLevel,
+        newlyUnlockedSlashes: applied.newlyUnlockedSlashes,
+        evolvedCards: applied.evolvedCards,
+        chestReward,
+        feverTriggers: 0,
       });
     },
     [clearGuardTimers, save, onUpdateSave, onFinish, mode, opponentName],
@@ -643,6 +656,7 @@ export const P2PBattleScreen: React.FC<P2PBattleScreenProps> = ({
           shockwaveTrigger={shockwaveTrigger}
           popups={popups}
           combo={combo}
+          slashStyle={save.equippedSlash}
         />
 
         <BattleHud

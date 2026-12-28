@@ -1,15 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight } from 'lucide-react';
 import { BattleHud } from '../components/BattleHud';
 import {
   EffectsLayer,
   type BossCutinData,
   type EffectPopup,
 } from '../components/EffectsLayer';
+import { KanjiPartGlyph } from '../components/KanjiPartGlyph';
 import type { MonsterState } from '../components/MonsterAvatar';
 import { PuzzleBoard } from '../components/PuzzleBoard';
+import { rollChestReward } from '../data/progression';
 import { STAGE_MAP } from '../data/stages';
 import type {
   BattleSummary,
+  KanjiQuestion,
   PlayerSaveData,
   QuestionResultRecord,
   TrayPiece,
@@ -41,6 +45,16 @@ interface SoloBattleScreenProps {
 
 const PLAYER_MAX_HP = 100;
 const MISTAKE_DAMAGE = 12;
+const FEVER_DURATION_MS = 15_000;
+
+interface DefeatRevealState {
+  reason: 'timeout' | 'mistake';
+  question: KanjiQuestion;
+  finalScore: number;
+  finalMaxCombo: number;
+  finalMistakes: number;
+  finalCleared: number;
+}
 
 export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
   mode,
@@ -114,6 +128,14 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
   const [busy, setBusy] = useState(false);
   const [finished, setFinished] = useState(false);
   const [bossCutin, setBossCutin] = useState<BossCutinData | null>(null);
+  const [defeatReveal, setDefeatReveal] = useState<DefeatRevealState | null>(null);
+
+  // v3: FEVER TIME & EXP/小判集計
+  const [feverUntil, setFeverUntil] = useState<number>(0);
+  const [feverRemainingSec, setFeverRemainingSec] = useState<number>(0);
+  const feverTriggersRef = useRef<number>(0);
+  const gainedExpRef = useRef<number>(0);
+  const gainedKobanRef = useRef<number>(0);
 
   const [slashTrigger, setSlashTrigger] = useState(0);
   const [shockwaveTrigger, setShockwaveTrigger] = useState(0);
@@ -145,6 +167,26 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
     window.setTimeout(() => setShake(false), 360);
   }, []);
 
+  // FEVER残り秒数タイマー
+  useEffect(() => {
+    if (feverUntil <= 0 || finished || defeatReveal) {
+      setFeverRemainingSec(0);
+      return;
+    }
+    const tick = () => {
+      const remMs = feverUntil - Date.now();
+      if (remMs <= 0) {
+        setFeverUntil(0);
+        setFeverRemainingSec(0);
+      } else {
+        setFeverRemainingSec(Math.ceil(remMs / 1000));
+      }
+    };
+    tick();
+    const id = window.setInterval(tick, 200);
+    return () => window.clearInterval(id);
+  }, [feverUntil, finished, defeatReveal]);
+
   // ボス登場カットイン演出
   useEffect(() => {
     if (
@@ -170,7 +212,15 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
       }, 1150);
       return () => window.clearTimeout(t);
     }
-  }, [currentStep.isBoss, currentStep.stepId, currentStep.enemyName, currentStep.monster, currentStep.questionIds.length, subIdx, mode]);
+  }, [
+    currentStep.isBoss,
+    currentStep.stepId,
+    currentStep.enemyName,
+    currentStep.monster,
+    currentStep.questionIds.length,
+    subIdx,
+    mode,
+  ]);
 
   // 問題切替時の初期化
   useEffect(() => {
@@ -195,24 +245,42 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
       if (finished) return;
       setFinished(true);
       setBusy(true);
+      setDefeatReveal(null);
 
       const stars =
         outcome === 'win' && mode === 'solo'
           ? calculateStageStars(finalPlayerHp, PLAYER_MAX_HP, finalMistakes)
           : undefined;
 
-      const { next, newlyUnlockedBadges, revengeClearedKanji, isNewBest } =
-        applyBattleResults(save, resultsRef.current, finalMaxCombo, {
-          stageId: mode === 'solo' ? stageId : undefined,
-          stageCleared: mode === 'solo' && outcome === 'win',
-          stars,
-          score: finalScore,
-          endlessCleared: mode === 'endless' ? finalClearedCount : undefined,
-          endlessScore: mode === 'endless' ? finalScore : undefined,
-        });
+      const stageClearBonusExp = mode === 'solo' && outcome === 'win' ? 40 : 0;
+      const stageClearBonusKoban = mode === 'solo' && outcome === 'win' ? 25 : 0;
+      const totalExp = gainedExpRef.current + stageClearBonusExp;
+      const totalKoban = gainedKobanRef.current + stageClearBonusKoban;
 
-      onUpdateSave(next);
-      if (outcome === 'win') sound.playVictory();
+      const applied = applyBattleResults(save, resultsRef.current, finalMaxCombo, {
+        stageId: mode === 'solo' ? stageId : undefined,
+        stageCleared: mode === 'solo' && outcome === 'win',
+        stars,
+        score: finalScore,
+        endlessCleared: mode === 'endless' ? finalClearedCount : undefined,
+        endlessScore: mode === 'endless' ? finalScore : undefined,
+        gainedExp: totalExp,
+        gainedKoban: totalKoban,
+      });
+
+      const leveledUp = applied.newLevel > applied.prevLevel;
+      const shouldGrantChest =
+        (mode === 'solo' && outcome === 'win') ||
+        (mode === 'dojo' && outcome === 'win') ||
+        (mode === 'endless' && finalClearedCount >= 3) ||
+        leveledUp;
+      const chestReward = shouldGrantChest
+        ? rollChestReward(stars === 3 || finalClearedCount >= 10 || leveledUp)
+        : undefined;
+
+      onUpdateSave(applied.next);
+      if (outcome === 'win' && mode !== 'endless') sound.playVictory();
+      else if (mode === 'endless' && finalClearedCount > 0) sound.playVictory();
       else sound.playDefeat();
 
       onFinish({
@@ -224,18 +292,75 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
         stars,
         stageId: mode === 'solo' ? stageId : undefined,
         clearedCount: mode === 'endless' ? finalClearedCount : undefined,
-        isNewBest: mode === 'endless' ? isNewBest : undefined,
+        isNewBest: mode === 'endless' ? applied.isNewBest : undefined,
         results: [...resultsRef.current],
-        newlyUnlockedBadges,
-        revengeClearedKanji,
+        newlyUnlockedBadges: applied.newlyUnlockedBadges,
+        revengeClearedKanji: applied.revengeClearedKanji,
+        gainedExp: applied.gainedExp,
+        gainedKoban: applied.gainedKoban,
+        prevExp: applied.prevExp,
+        newExp: applied.newExp,
+        prevLevel: applied.prevLevel,
+        newLevel: applied.newLevel,
+        newlyUnlockedSlashes: applied.newlyUnlockedSlashes,
+        evolvedCards: applied.evolvedCards,
+        chestReward,
+        feverTriggers: feverTriggersRef.current,
       });
     },
     [finished, mode, save, stageId, onUpdateSave, onFinish, initialPlan.title],
   );
 
+  // 力尽きた瞬間に「せいかいはコレ！」を表示
+  const triggerDefeatReveal = useCallback(
+    (reason: 'timeout' | 'mistake', extraMistake = 0) => {
+      if (finished || defeatReveal) return;
+      setBusy(true);
+      setFeverUntil(0);
+      sound.playDefeat();
+
+      const finalMistakes = totalMistakes + extraMistake;
+      const alreadyRecorded = resultsRef.current.some(
+        (r) => r.questionId === currentQuestion.id && !r.solved,
+      );
+      if (!alreadyRecorded) {
+        resultsRef.current.push({
+          questionId: currentQuestion.id,
+          kanji: currentQuestion.kanji,
+          solved: false,
+          elapsedMs: Date.now() - questionStartRef.current,
+          mistakes: mistakesThisQ + extraMistake,
+          usedPenaltyHint,
+          wasRevenge: currentStep.isRevenge,
+        });
+      }
+
+      setDefeatReveal({
+        reason,
+        question: currentQuestion,
+        finalScore: score,
+        finalMaxCombo: maxCombo,
+        finalMistakes,
+        finalCleared: endlessCleared,
+      });
+    },
+    [
+      finished,
+      defeatReveal,
+      totalMistakes,
+      currentQuestion,
+      mistakesThisQ,
+      usedPenaltyHint,
+      currentStep.isRevenge,
+      score,
+      maxCombo,
+      endlessCleared,
+    ],
+  );
+
   // 敵攻撃ゲージ進行
   useEffect(() => {
-    if (busy || finished || bossCutin) return;
+    if (busy || finished || bossCutin || defeatReveal) return;
     const intervalMs = 50;
     const stepRatio = intervalMs / currentStep.attackIntervalMs;
 
@@ -252,20 +377,12 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
           sound.playMistake();
           triggerShake();
           setCombo(0);
+          setFeverUntil(0);
           setPlayerHp((hp) => {
             const newHp = Math.max(0, hp - currentStep.attackDamage);
             pushPopup(`-${currentStep.attackDamage} HP`, 'rose', '敵の攻撃！', 12);
             if (newHp <= 0) {
-              window.setTimeout(() => {
-                finishBattle(
-                  mode === 'endless' ? 'win' : 'lose',
-                  0,
-                  score,
-                  maxCombo,
-                  totalMistakes,
-                  endlessCleared,
-                );
-              }, 260);
+              window.setTimeout(() => triggerDefeatReveal('timeout', 0), 180);
             }
             return newHp;
           });
@@ -280,16 +397,12 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
     busy,
     finished,
     bossCutin,
+    defeatReveal,
     currentStep.attackIntervalMs,
     currentStep.attackDamage,
     triggerShake,
     pushPopup,
-    finishBattle,
-    mode,
-    score,
-    maxCombo,
-    totalMistakes,
-    endlessCleared,
+    triggerDefeatReveal,
   ]);
 
   const handleRequestPenaltyHint = useCallback(() => {
@@ -332,11 +445,29 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
     const nextCombo = combo + 1;
     const nextMaxCombo = Math.max(maxCombo, nextCombo);
     const crit = isSpeedCritical(attackRatioRef.current, usedPenaltyHint);
+    const isFeverNow = feverUntil > Date.now();
+    const feverMult = isFeverNow ? 2 : 1;
+
+    // 5コンボ到達（および5の倍数）で FEVER TIME 15秒発動！
+    if (nextCombo >= 5 && nextCombo % 5 === 0) {
+      feverTriggersRef.current += 1;
+      setFeverUntil(Date.now() + FEVER_DURATION_MS);
+      sound.playFeverStart();
+      pushPopup('FEVER TIME!!', 'gold', 'スコア＆EXP 2倍！', 16);
+    }
+
     const baseDamage = currentStep.isBoss
       ? Math.ceil(currentStep.maxHp / currentStep.questionIds.length)
       : currentStep.maxHp;
     const damage = calculateSoloDamage(baseDamage, nextCombo, crit);
-    const gainedScore = Math.round((crit ? 180 : 120) * (1 + 0.1 * nextCombo));
+    const gainedScore = Math.round(
+      (crit ? 180 : 120) * (1 + 0.1 * nextCombo) * feverMult,
+    );
+    const qExp = (20 + (crit ? 10 : 0)) * feverMult;
+    const qKoban = (crit ? 8 : 5) * feverMult;
+    gainedExpRef.current += qExp;
+    gainedKobanRef.current += qKoban;
+
     const nextScore = score + gainedScore;
     const nextCleared = mode === 'endless' ? endlessCleared + 1 : endlessCleared;
 
@@ -366,11 +497,11 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
     triggerShake();
 
     if (wasRevenge && noMiss) {
-      pushPopup('リベンジ克服！', 'purple', `「${currentQuestion.kanji}」撃破！`, 11);
+      pushPopup('リベンジ克服！', 'purple', `+${qExp}EXP / +${qKoban}小判`, 11);
     } else if (crit) {
-      pushPopup('SPEED CRITICAL!', 'gold', `${damage} ダメージ！`, 11);
+      pushPopup('SPEED CRITICAL!', 'gold', `${damage}dmg / +${qExp}EXP`, 11);
     } else {
-      pushPopup(`${damage} ダメージ！`, 'cyan', `+${gainedScore} pts`, 12);
+      pushPopup(`${damage} ダメージ！`, 'cyan', `+${qExp}EXP / +${qKoban}小判`, 12);
     }
 
     if (crit) {
@@ -385,7 +516,6 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
     setEnemyState(isLastSubQuestion ? 'defeated' : 'hit');
     setBusy(true);
 
-    // エンドレスのボス撃破時は HP+20 回復
     let updatedPlayerHp = playerHp;
     if (mode === 'endless' && currentStep.isBoss && isLastSubQuestion) {
       updatedPlayerHp = Math.min(PLAYER_MAX_HP, playerHp + 20);
@@ -443,6 +573,7 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
     combo,
     maxCombo,
     usedPenaltyHint,
+    feverUntil,
     currentStep,
     score,
     mode,
@@ -463,6 +594,7 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
 
   const handleMistake = useCallback(() => {
     setCombo(0);
+    setFeverUntil(0);
     setMistakesThisQ((m) => m + 1);
     setTotalMistakes((m) => m + 1);
     triggerShake();
@@ -471,44 +603,12 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
       const nextHp = Math.max(0, hp - MISTAKE_DAMAGE);
       pushPopup(`ミス！ -${MISTAKE_DAMAGE} HP`, 'rose', 'コンボリセット', 14);
       if (nextHp <= 0) {
-        resultsRef.current.push({
-          questionId: currentQuestion.id,
-          kanji: currentQuestion.kanji,
-          solved: false,
-          elapsedMs: Date.now() - questionStartRef.current,
-          mistakes: mistakesThisQ + 1,
-          usedPenaltyHint,
-          wasRevenge: currentStep.isRevenge,
-        });
-        window.setTimeout(() => {
-          finishBattle(
-            mode === 'endless' ? 'win' : 'lose',
-            0,
-            score,
-            maxCombo,
-            totalMistakes + 1,
-            endlessCleared,
-          );
-        }, 420);
+        window.setTimeout(() => triggerDefeatReveal('mistake', 1), 220);
       }
       return nextHp;
     });
-  }, [
-    triggerShake,
-    pushPopup,
-    currentQuestion,
-    mistakesThisQ,
-    usedPenaltyHint,
-    currentStep.isRevenge,
-    finishBattle,
-    mode,
-    score,
-    maxCombo,
-    totalMistakes,
-    endlessCleared,
-  ]);
+  }, [triggerShake, pushPopup, triggerDefeatReveal]);
 
-  // エンドレス途中でやめる時は記録を保存してリザルトへ
   const handleExit = useCallback(() => {
     if (mode === 'endless' && endlessCleared > 0) {
       finishBattle('win', playerHp, score, maxCombo, totalMistakes, endlessCleared);
@@ -529,6 +629,8 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
           shockwaveTrigger={shockwaveTrigger}
           popups={popups}
           combo={combo}
+          slashStyle={save.equippedSlash}
+          feverRemainingSec={feverRemainingSec}
           bossCutin={bossCutin}
         />
 
@@ -561,13 +663,92 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
           skillCharge={skillCharge}
           hintShown={hintShown}
           hintIsFree={hintIsFree}
-          disabled={busy || finished || Boolean(bossCutin)}
+          disabled={busy || finished || Boolean(bossCutin) || Boolean(defeatReveal)}
           onRequestPenaltyHint={handleRequestPenaltyHint}
           onUseSkillEliminateDummies={handleUseSkillEliminateDummies}
           onUseSkillFreeHint={handleUseSkillFreeHint}
           onSolved={handleSolved}
           onMistake={handleMistake}
         />
+
+        {/* 時間切れ・誤答でHP0になったときの「せいかいはコレ！」オーバーレイ */}
+        {defeatReveal && (
+          <div className="absolute inset-0 z-50 bg-black/82 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="w-full max-w-sm rounded-3xl bg-[#161c2e] border-2 border-amber-400 p-5 text-center shadow-2xl animate-chest-open">
+              <div className="text-xs font-black text-rose-300 tracking-wide mb-1">
+                {defeatReveal.reason === 'timeout'
+                  ? '時間切れで力尽きた…'
+                  : 'ミスで力尽きた…'}
+              </div>
+              <div className="text-sm font-black text-amber-200 mb-3">
+                せいかいはコレ！
+              </div>
+
+              <div className="flex items-center justify-center gap-4 mb-3">
+                <div className="washi-tile w-24 h-24 rounded-2xl flex items-center justify-center shrink-0">
+                  <span className="font-brush text-6xl text-slate-900 leading-none">
+                    {defeatReveal.question.kanji}
+                  </span>
+                </div>
+                <div className="text-left min-w-0">
+                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-sm font-black">
+                    {defeatReveal.question.targetReading}
+                  </span>
+                  {defeatReveal.question.reading !== defeatReveal.question.targetReading && (
+                    <div className="text-xs font-bold text-slate-300 mt-1">
+                      熟語：{defeatReveal.question.reading}
+                    </div>
+                  )}
+                  <div className="text-xs text-amber-100 mt-1 font-bold">
+                    {defeatReveal.question.prompt.replace(
+                      '［ ］',
+                      `［${defeatReveal.question.kanji}］`,
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* 部品のくみあわせ */}
+              <div className="rounded-xl bg-slate-900/80 border border-slate-700 p-2.5 mb-3">
+                <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                  {defeatReveal.question.slots.map((slot, idx) => (
+                    <React.Fragment key={`${slot}-${idx}`}>
+                      {idx > 0 && <span className="text-amber-400 font-black">+</span>}
+                      <div className="washi-tile w-10 h-10 rounded-lg flex items-center justify-center text-xl">
+                        <KanjiPartGlyph part={slot} />
+                      </div>
+                    </React.Fragment>
+                  ))}
+                  <span className="text-amber-400 font-black">=</span>
+                  <div className="w-10 h-10 rounded-lg bg-amber-500/25 border border-amber-400 flex items-center justify-center font-brush text-2xl text-amber-200">
+                    {defeatReveal.question.kanji}
+                  </div>
+                </div>
+                <div className="text-[11px] text-cyan-200 font-bold mt-2">
+                  {defeatReveal.question.radical.name}：{defeatReveal.question.radical.meaning}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  finishBattle(
+                    mode === 'endless' ? 'win' : 'lose',
+                    0,
+                    defeatReveal.finalScore,
+                    defeatReveal.finalMaxCombo,
+                    defeatReveal.finalMistakes,
+                    defeatReveal.finalCleared,
+                  )
+                }
+                className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-rose-500 border-2 border-amber-200 text-white font-black text-base inline-flex items-center justify-center gap-1.5 shadow-lg active:scale-95 transition"
+              >
+                <span>結果を見る</span>
+                <ArrowRight className="w-5 h-5" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -23,6 +23,8 @@ export interface KanjiQuestion {
   grade: 2 | 3 | 4 | 5 | 6;
   kanken: 5;
   reading: string;
+  /** 空欄1文字だけの正確な読み（パズル枠真上に直結表示） */
+  targetReading: string;
   type: QuestionType;
   prompt: string;
   layout: KanjiLayout;
@@ -40,6 +42,46 @@ export interface KanjiQuestion {
 export interface RadicalGroupInfo {
   title: string;
   tip: string;
+}
+
+export type SlashStyleId = 'white' | 'blue' | 'gold' | 'violet' | 'rainbow';
+
+export type DailyMissionKind =
+  | 'solve_kanji'
+  | 'max_combo'
+  | 'play_battle'
+  | 'clear_weak';
+
+export interface DailyMission {
+  id: string;
+  kind: DailyMissionKind;
+  title: string;
+  target: number;
+  progress: number;
+  rewardExp: number;
+  rewardKoban: number;
+  claimed: boolean;
+}
+
+export interface DailyMissionState {
+  dateKey: string;
+  missions: DailyMission[];
+}
+
+export interface CardEvolutionRecord {
+  questionId: string;
+  kanji: string;
+  from: KanjiRarity;
+  to: KanjiRarity;
+}
+
+export type ChestTier = 'wood' | 'gold' | 'rainbow';
+
+export interface ChestReward {
+  tier: ChestTier;
+  koban: number;
+  bonusExp: number;
+  label: string;
 }
 
 export interface HandicapConfig {
@@ -161,6 +203,14 @@ export interface PlayerSaveData {
   revengeClearedCount: number;
   endlessBestCleared: number;
   endlessBestScore: number;
+  // v3 成長＆報酬ループ
+  exp: number;
+  koban: number;
+  equippedSlash: SlashStyleId;
+  unlockedSlashes: SlashStyleId[];
+  streakDays: number;
+  lastPlayedDate: string;
+  dailyMissions: DailyMissionState;
 }
 
 export interface QuestionResultRecord {
@@ -190,6 +240,17 @@ export interface BattleSummary {
   results: QuestionResultRecord[];
   newlyUnlockedBadges: string[];
   revengeClearedKanji: string[];
+  // v3 連鎖演出データ
+  gainedExp: number;
+  gainedKoban: number;
+  prevExp: number;
+  newExp: number;
+  prevLevel: number;
+  newLevel: number;
+  newlyUnlockedSlashes: SlashStyleId[];
+  evolvedCards: CardEvolutionRecord[];
+  chestReward?: ChestReward;
+  feverTriggers: number;
 }
 
 export interface TrayPiece {

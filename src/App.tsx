@@ -7,17 +7,22 @@ import { ResultScreen } from './screens/ResultScreen';
 import { SoloBattleScreen } from './screens/SoloBattleScreen';
 import type {
   BattleSummary,
+  ChestReward,
   HandicapConfig,
   P2PMessage,
   P2PMode,
   P2PRole,
   PlayerSaveData,
   ScreenRoute,
+  SlashStyleId,
 } from './types/game';
 import { generateP2PQuestionIds } from './utils/gameLogic';
 import { normalizeRoomCode, P2PClient } from './utils/p2p';
 import { sound } from './utils/sound';
 import {
+  claimChestReward,
+  claimDailyMission,
+  equipOrUnlockSlash,
   loadSaveData,
   updateHandicapInSave,
   updateMutedInSave,
@@ -90,6 +95,35 @@ export const App: React.FC = () => {
   const handleUpdatePlayerName = useCallback((name: string) => {
     setSave((prev) => updatePlayerNameInSave(prev, name));
   }, []);
+
+  const handleClaimMission = useCallback((missionId: string) => {
+    setSave((prev) => {
+      const res = claimDailyMission(prev, missionId);
+      if (!res) return prev;
+      if (res.leveledUp) sound.playLevelUp();
+      else sound.playCoin();
+      return res.next;
+    });
+  }, []);
+
+  const handleSelectSlash = useCallback((slashId: SlashStyleId) => {
+    setSave((prev) => {
+      const res = equipOrUnlockSlash(prev, slashId);
+      if (!res) return prev;
+      if (res.purchased) sound.playSkill();
+      else sound.playSelect();
+      return res.next;
+    });
+  }, []);
+
+  const handleClaimChest = useCallback(
+    (reward: ChestReward) => {
+      const res = claimChestReward(save, reward);
+      setSave(res.next);
+      return { leveledUp: res.leveledUp, newLevel: res.newLevel };
+    },
+    [save],
+  );
 
   const startRematchAsHost = useCallback(
     (session: ActiveP2PSession) => {
@@ -214,6 +248,8 @@ export const App: React.FC = () => {
         onOpenP2PLobby={() => setRoute({ name: 'p2p-lobby' })}
         onOpenEncyclopedia={() => setRoute({ name: 'encyclopedia' })}
         onToggleMute={handleToggleMute}
+        onClaimMission={handleClaimMission}
+        onSelectSlash={handleSelectSlash}
       />
     );
   }
@@ -304,6 +340,7 @@ export const App: React.FC = () => {
       <ResultScreen
         summary={route.summary}
         save={save}
+        onClaimChest={handleClaimChest}
         onRetry={() => handleRetryFromResult(route.summary)}
         onHome={handleGoHome}
         onOpenEncyclopedia={() => setRoute({ name: 'encyclopedia' })}

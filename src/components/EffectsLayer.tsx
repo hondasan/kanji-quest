@@ -1,5 +1,6 @@
 import React from 'react';
-import type { MonsterKind } from '../types/game';
+import { SLASH_STYLE_MAP } from '../data/progression';
+import type { MonsterKind, SlashStyleId } from '../types/game';
 import { MonsterAvatar } from './MonsterAvatar';
 
 export interface EffectPopup {
@@ -21,6 +22,8 @@ interface EffectsLayerProps {
   shockwaveTrigger: number;
   popups: EffectPopup[];
   combo?: number;
+  slashStyle?: SlashStyleId;
+  feverRemainingSec?: number;
   bossCutin?: BossCutinData | null;
 }
 
@@ -33,53 +36,69 @@ const TONE_CLASS: Record<EffectPopup['tone'], string> = {
 };
 
 /**
- * 斬撃・衝撃波・コンボ段階オーラ（5コンボ炎／10コンボ雷）・ボス登場カットイン・ポップアップ
+ * 斬撃（5種スタイル対応）・衝撃波・コンボ段階オーラ・FEVER TIMEバナー・ボス登場カットイン・ポップアップ
  */
 export const EffectsLayer: React.FC<EffectsLayerProps> = ({
   slashTrigger,
   shockwaveTrigger,
   popups,
   combo = 0,
+  slashStyle = 'white',
+  feverRemainingSec = 0,
   bossCutin = null,
 }) => {
+  const styleDef = SLASH_STYLE_MAP[slashStyle] ?? SLASH_STYLE_MAP.white;
+  const isFever = feverRemainingSec > 0;
   const auraClass =
-    combo >= 10 ? 'aura-thunder' : combo >= 5 ? 'aura-fire' : '';
+    combo >= 10 || isFever ? (combo >= 10 ? 'aura-thunder' : 'aura-fire') : combo >= 5 ? 'aura-fire' : '';
 
   return (
     <div className={`pointer-events-none absolute inset-0 overflow-hidden z-40 ${auraClass}`}>
-      {/* コンボオーララベル */}
-      {combo >= 5 && (
-        <div
-          className={`absolute top-12 right-2 px-2 py-0.5 rounded-full text-[9px] font-black border shadow ${
-            combo >= 10
-              ? 'bg-cyan-500/30 border-yellow-200 text-yellow-200'
-              : 'bg-orange-500/30 border-orange-300 text-amber-100'
-          }`}
-        >
-          {combo >= 10 ? '⚡ 雷神モード' : '🔥 炎オーラ'}
+      {/* FEVER TIME バナー（5コンボ達成で15秒間） */}
+      {isFever && (
+        <div className="absolute top-[108px] left-1/2 -translate-x-1/2 z-40 px-3 py-0.5 rounded-full bg-gradient-to-r from-amber-400 via-yellow-200 to-rose-400 text-slate-950 text-[10px] font-black tracking-wider whitespace-nowrap border border-white animate-fever-banner">
+          🔥 FEVER! スコア＆EXP 2倍 ({feverRemainingSec}s)
         </div>
       )}
 
-      {/* 斬撃スラッシュ */}
+      {/* 10コンボ雷神モードバッジ */}
+      {combo >= 10 && !isFever && (
+        <div className="absolute top-12 right-2 px-2 py-0.5 rounded-full text-[9px] font-black border shadow bg-cyan-500/30 border-yellow-200 text-yellow-200">
+          ⚡ 雷神モード
+        </div>
+      )}
+
+      {/* 斬撃スラッシュ（装備スタイル反映） */}
       {slashTrigger > 0 && (
         <div
           key={`slash-${slashTrigger}`}
           className="absolute inset-x-0 top-[6%] flex items-center justify-center"
         >
           <div className="relative w-72 h-20 animate-slash">
-            <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-3 rounded-full bg-gradient-to-r from-transparent via-amber-200 to-transparent shadow-[0_0_24px_#fcd34d]" />
-            <div className="absolute inset-x-6 top-1/2 -translate-y-1/2 h-1 rounded-full bg-white" />
+            <div
+              className={`absolute inset-x-0 top-1/2 -translate-y-1/2 h-3.5 rounded-full bg-gradient-to-r ${styleDef.slashClass}`}
+              style={{ boxShadow: styleDef.glowShadow }}
+            />
+            <div
+              className={`absolute inset-x-6 top-1/2 -translate-y-1/2 h-1 rounded-full ${styleDef.coreClass}`}
+            />
           </div>
         </div>
       )}
 
-      {/* 衝撃波リング */}
+      {/* 衝撃波リング（装備スタイル反映） */}
       {shockwaveTrigger > 0 && (
         <div
           key={`wave-${shockwaveTrigger}`}
           className="absolute right-[18%] top-[10%] -translate-y-1/2"
         >
-          <div className="w-16 h-16 rounded-full border-4 border-amber-300 animate-shockwave shadow-[0_0_24px_rgba(245,158,11,0.8)]" />
+          <div
+            className="w-16 h-16 rounded-full border-4 animate-shockwave"
+            style={{
+              borderColor: styleDef.ringColor,
+              boxShadow: styleDef.glowShadow,
+            }}
+          />
         </div>
       )}
 
@@ -88,7 +107,7 @@ export const EffectsLayer: React.FC<EffectsLayerProps> = ({
         <div
           key={popup.id}
           className="absolute left-1/2 animate-float-pop text-center whitespace-nowrap"
-          style={{ top: `${popup.topPercent ?? 18}%` }}
+          style={{ top: `${popup.topPercent ?? 13}%` }}
         >
           <div
             className={`font-ui font-black text-xl tracking-wide ${TONE_CLASS[popup.tone]}`}

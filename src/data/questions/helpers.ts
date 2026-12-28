@@ -1,4 +1,5 @@
 import type { KanjiLayout, KanjiQuestion, QuestionType } from '../../types/game';
+import { TARGET_READINGS } from './targetReadings';
 
 export type QuestionTuple = [
   id: string,
@@ -40,6 +41,7 @@ export function toQuestions(rows: QuestionTuple[]): KanjiQuestion[] {
       grade,
       kanken: 5,
       reading,
+      targetReading: TARGET_READINGS[id] ?? reading,
       type,
       prompt,
       layout,

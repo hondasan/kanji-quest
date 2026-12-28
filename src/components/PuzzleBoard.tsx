@@ -462,29 +462,50 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
             </span>
           </div>
 
-          {/* 中央：読み + 例文インラインパズル枠 */}
-          <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-1.5 py-1">
-            <div className="text-xl sm:text-2xl font-black text-rose-700 tracking-wider leading-none">
-              {question.reading}
-            </div>
+          {/* 中央：直結1文字読みバッジ ＋ 例文インラインパズル枠 */}
+          <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-0.5 py-0.5">
+            {question.reading !== question.targetReading && (
+              <div className="text-[11px] font-bold text-slate-600 leading-none mb-0.5">
+                熟語よみ：
+                <span className="text-slate-900 font-black tracking-wide">
+                  {question.reading}
+                </span>
+              </div>
+            )}
 
-            <div className="w-full flex items-center justify-center gap-2 flex-nowrap px-0.5">
+            <div className="w-full flex items-center justify-center gap-1.5 flex-nowrap px-0.5">
               {beforeText && (
-                <span className="text-sm sm:text-base font-black text-slate-800 leading-snug text-right max-w-[30%] break-words">
+                <span className="text-sm sm:text-base font-black text-slate-800 leading-snug text-right max-w-[29%] break-words pt-6">
                   {beforeText}
                 </span>
               )}
 
-              {/* インライン・パズル枠 */}
-              <div
-                className={`relative shrink-0 w-[144px] h-[144px] sm:w-[158px] sm:h-[158px] rounded-2xl bg-[#151c30] border-[3px] border-amber-500/80 p-2 shadow-[0_6px_18px_rgba(15,19,32,0.35),inset_0_0_20px_rgba(0,0,0,0.45)] ${
-                  phase === 'converging'
-                    ? 'animate-converge'
-                    : phase === 'wrong'
-                      ? 'animate-wrong-bounce'
-                      : ''
-                }`}
-              >
+              {/* 直結1文字読みバッジ（枠の真上）＋ インラインパズル枠 */}
+              <div className="flex flex-col items-center shrink-0">
+                <div className="flex flex-col items-center mb-0.5">
+                  <div className="px-3.5 py-0.5 rounded-full bg-rose-600 text-white font-black text-lg sm:text-xl leading-tight tracking-wider shadow-[0_3px_10px_rgba(225,29,72,0.45)] border-2 border-rose-200 whitespace-nowrap">
+                    {question.targetReading}
+                  </div>
+                  <div
+                    className="w-0 h-0 -mt-[1px]"
+                    style={{
+                      borderLeft: '7px solid transparent',
+                      borderRight: '7px solid transparent',
+                      borderTop: '7px solid #e11d48',
+                    }}
+                  />
+                </div>
+
+                {/* インライン・パズル枠 */}
+                <div
+                  className={`relative shrink-0 w-[136px] h-[136px] sm:w-[152px] sm:h-[152px] rounded-2xl bg-[#151c30] border-[3px] border-amber-500/80 p-2 shadow-[0_6px_18px_rgba(15,19,32,0.35),inset_0_0_20px_rgba(0,0,0,0.45)] ${
+                    phase === 'converging'
+                      ? 'animate-converge'
+                      : phase === 'wrong'
+                        ? 'animate-wrong-bounce'
+                        : ''
+                  }`}
+                >
                 {/* 墨しぶきパーティクル & 筆文字完成漢字 */}
                 {phase === 'converging' && (
                   <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
@@ -620,9 +641,10 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
                   </div>
                 )}
               </div>
+              </div>
 
               {afterText && (
-                <span className="text-sm sm:text-base font-black text-slate-800 leading-snug text-left max-w-[30%] break-words">
+                <span className="text-sm sm:text-base font-black text-slate-800 leading-snug text-left max-w-[29%] break-words pt-6">
                   {afterText}
                 </span>
               )}

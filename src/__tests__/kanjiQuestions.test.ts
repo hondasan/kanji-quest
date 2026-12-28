@@ -67,6 +67,7 @@ describe('kanjiQuestions v2 (300問) data integrity', () => {
         expect(dummySet.has(s), `${q.id} (${q.kanji}) dummy overlaps slot "${s}"`).toBe(false);
       }
 
+      expect(q.targetReading.length, `${q.id} (${q.kanji}) targetReading missing`).toBeGreaterThan(0);
       expect(q.radical.name.length).toBeGreaterThan(0);
       expect(q.radical.group.length).toBeGreaterThan(0);
       expect(q.radical.meaning.length).toBeGreaterThan(0);

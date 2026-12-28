@@ -349,6 +349,35 @@
   animation: boss-cutin-text 1.12s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+/* 宝箱ゆれ・開封・FEVER光沢 */
+@keyframes chest-shake {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  20% { transform: rotate(-4deg) scale(1.04); }
+  40% { transform: rotate(4deg) scale(1.06); }
+  60% { transform: rotate(-3deg) scale(1.04); }
+  80% { transform: rotate(2deg) scale(1.02); }
+}
+.animate-chest-shake {
+  animation: chest-shake 1.4s ease-in-out infinite;
+}
+
+@keyframes chest-open {
+  0% { transform: scale(0.85); opacity: 0; }
+  50% { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.animate-chest-open {
+  animation: chest-open 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes fever-banner-pulse {
+  0%, 100% { filter: brightness(1); box-shadow: 0 0 12px rgba(251, 191, 36, 0.65); }
+  50% { filter: brightness(1.18); box-shadow: 0 0 24px rgba(253, 224, 71, 0.95); }
+}
+.animate-fever-banner {
+  animation: fever-banner-pulse 0.8s ease-in-out infinite;
+}
+
 /* スクロールバー控えめ（ホーム・図鑑・リザルト用） */
 .scroll-subtle::-webkit-scrollbar {
   width: 6px;

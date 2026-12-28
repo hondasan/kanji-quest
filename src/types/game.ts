@@ -1,11 +1,26 @@
-export type KanjiLayout = 'lr' | 'tb' | 'lcr' | 'tare' | 'nyo' | 'kamae';
+/**
+ * 漢字の構造レイアウト（全10種）
+ * 2パーツ（5種）: lr, tb, tare, nyo, kamae
+ * 3パーツ（5種）: lcr, tare_tb, l_tb, lr_b, t_lr
+ */
+export type KanjiLayout =
+  | 'lr'
+  | 'tb'
+  | 'lcr'
+  | 'tare'
+  | 'nyo'
+  | 'kamae'
+  | 'tare_tb'
+  | 'l_tb'
+  | 'lr_b'
+  | 't_lr';
 
 export type QuestionType = 'context' | 'idiom' | 'radical';
 
 export interface KanjiQuestion {
   id: string;
   kanji: string;
-  grade: 3 | 4 | 5 | 6;
+  grade: 2 | 3 | 4 | 5 | 6;
   kanken: 5;
   reading: string;
   type: QuestionType;
@@ -20,6 +35,11 @@ export interface KanjiQuestion {
   };
   etymology: string;
   confusable?: string;
+}
+
+export interface RadicalGroupInfo {
+  title: string;
+  tip: string;
 }
 
 export interface HandicapConfig {
@@ -71,39 +91,33 @@ export type MonsterKind =
   | 'revenge'
   | 'hannya';
 
-export interface EnemyDefinition {
+export interface StageEnemyTemplate {
   name: string;
   monster: MonsterKind;
   maxHp: number;
   attackIntervalMs: number;
   attackDamage: number;
-  isBoss?: boolean;
-  isRevenge?: boolean;
-  questionsRequired: number;
 }
 
 export interface StageDefinition {
   id: string;
+  part: 1 | 2 | 3;
+  partLabel: string;
   numeral: string;
   title: string;
   subtitle: string;
   themeColor: string;
   accentColor: string;
-  enemies: Array<{
-    name: string;
-    monster: MonsterKind;
-    maxHp: number;
-    attackIntervalMs: number;
-    attackDamage: number;
-    questionId: string;
-  }>;
+  questionPool: string[];
+  bossPool: string[];
+  enemies: StageEnemyTemplate[];
   boss: {
     name: string;
     monster: MonsterKind;
     maxHp: number;
     attackIntervalMs: number;
     attackDamage: number;
-    questionIds: string[];
+    questionsCount: number;
   };
 }
 
@@ -145,6 +159,8 @@ export interface PlayerSaveData {
   unlockedBadges: string[];
   maxComboEver: number;
   revengeClearedCount: number;
+  endlessBestCleared: number;
+  endlessBestScore: number;
 }
 
 export interface QuestionResultRecord {
@@ -160,7 +176,7 @@ export interface QuestionResultRecord {
 }
 
 export interface BattleSummary {
-  mode: 'solo' | 'dojo' | 'p2p-hp' | 'p2p-score';
+  mode: 'solo' | 'dojo' | 'endless' | 'p2p-hp' | 'p2p-score';
   outcome: 'win' | 'lose' | 'draw';
   title: string;
   score: number;
@@ -169,6 +185,8 @@ export interface BattleSummary {
   maxCombo: number;
   stars?: 1 | 2 | 3;
   stageId?: string;
+  clearedCount?: number;
+  isNewBest?: boolean;
   results: QuestionResultRecord[];
   newlyUnlockedBadges: string[];
   revengeClearedKanji: string[];
@@ -185,6 +203,7 @@ export type ScreenRoute =
   | { name: 'home' }
   | { name: 'solo'; stageId: string }
   | { name: 'dojo' }
+  | { name: 'endless' }
   | { name: 'p2p-lobby'; initialRoomCode?: string }
   | {
       name: 'p2p-battle';

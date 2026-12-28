@@ -46,6 +46,27 @@ describe('storage', () => {
     expect(loaded).toEqual(createDefaultSaveData());
   });
 
+  it('updates endless best records and migrates missing fields safely', () => {
+    // 旧バージョン形式（endlessBestCleared 等がないJSON）
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ version: 1, playerName: 'たろう', kanjiProgress: {} }),
+    );
+    const migrated = loadSaveData();
+    expect(migrated.endlessBestCleared).toBe(0);
+    expect(migrated.endlessBestScore).toBe(0);
+
+    const updated = applyBattleResults(migrated, [], 10, {
+      endlessCleared: 12,
+      endlessScore: 2400,
+    });
+    expect(updated.isNewBest).toBe(true);
+    expect(updated.next.endlessBestCleared).toBe(12);
+    expect(updated.next.endlessBestScore).toBe(2400);
+    expect(updated.newlyUnlockedBadges).toContain('endless-10');
+    expect(updated.newlyUnlockedBadges).toContain('combo-10');
+  });
+
   it('increments weakScore on mistakes/hint/slow and decreases on revenge clear', () => {
     const initial = createDefaultSaveData();
     const first = applyBattleResults(

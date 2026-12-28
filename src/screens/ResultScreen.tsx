@@ -62,7 +62,11 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
             {summary.title}
           </div>
           <h1
-            className={`font-brush text-5xl tracking-wider drop-shadow ${
+            className={`font-brush tracking-wider drop-shadow ${
+              summary.mode === 'endless'
+                ? 'text-3xl sm:text-5xl whitespace-nowrap'
+                : 'text-5xl'
+            } ${
               isWin
                 ? 'text-amber-200'
                 : isDraw
@@ -70,8 +74,20 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
                   : 'text-slate-300'
             }`}
           >
-            {isWin ? '勝利！' : isDraw ? '引分！' : '敗北…'}
+            {summary.mode === 'endless'
+              ? `${summary.clearedCount ?? 0}問連続撃破！`
+              : isWin
+                ? '勝利！'
+                : isDraw
+                  ? '引分！'
+                  : '敗北…'}
           </h1>
+
+          {summary.mode === 'endless' && summary.isNewBest && (
+            <div className="inline-block mt-2 px-3 py-0.5 rounded-full bg-amber-400 text-slate-950 text-xs font-black shadow">
+              NEW BEST! 自己ベスト更新！
+            </div>
+          )}
 
           {/* ステージ星評価 */}
           {summary.stars !== undefined && (

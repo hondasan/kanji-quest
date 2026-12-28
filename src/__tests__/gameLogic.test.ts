@@ -3,6 +3,7 @@ import { KANJI_QUESTIONS } from '../data/kanjiQuestions';
 import { STAGES } from '../data/stages';
 import { evaluateNewBadges } from '../data/badges';
 import {
+  buildEndlessStep,
   buildStageQueue,
   buildTrayParts,
   calculateGuardedDamage,
@@ -12,6 +13,7 @@ import {
   createSeededRng,
   generateP2PQuestionIds,
   getComboMultiplier,
+  getExpectedSlotCount,
   getKanjiRarity,
   isSpeedCritical,
   resolveSimultaneousSolve,
@@ -78,17 +80,39 @@ describe('gameLogic', () => {
 
   it('injects revenge weak kanji when roll succeeds', () => {
     const save = createDefaultSaveData();
-    save.kanjiProgress['q55'] = {
+    save.kanjiProgress['q298'] = {
       solvedCount: 0,
       noMissCount: 0,
       weakScore: 5,
       lastSeenAt: Date.now(),
     };
-    // 常に 0 を返すRNG → 25%判定を必ず通過
     const queue = buildStageQueue(STAGES[0], save, () => 0);
-    expect(queue.some((step) => step.isRevenge && step.questionIds.includes('q55'))).toBe(
+    expect(queue.some((step) => step.isRevenge && step.questionIds.includes('q298'))).toBe(
       true,
     );
+  });
+
+  it('returns exact expected slot counts for all 10 layouts', () => {
+    expect(getExpectedSlotCount('lr')).toBe(2);
+    expect(getExpectedSlotCount('tb')).toBe(2);
+    expect(getExpectedSlotCount('tare')).toBe(2);
+    expect(getExpectedSlotCount('nyo')).toBe(2);
+    expect(getExpectedSlotCount('kamae')).toBe(2);
+    expect(getExpectedSlotCount('lcr')).toBe(3);
+    expect(getExpectedSlotCount('tare_tb')).toBe(3);
+    expect(getExpectedSlotCount('l_tb')).toBe(3);
+    expect(getExpectedSlotCount('lr_b')).toBe(3);
+    expect(getExpectedSlotCount('t_lr')).toBe(3);
+  });
+
+  it('generates endless steps with boss every 5th question', () => {
+    const save = createDefaultSaveData();
+    const used = new Set<string>();
+    const s1 = buildEndlessStep(1, used, save, createSeededRng(10));
+    const s5 = buildEndlessStep(5, used, save, createSeededRng(20));
+    expect(s1.isBoss).toBe(false);
+    expect(s5.isBoss).toBe(true);
+    expect(s5.attackIntervalMs).toBeLessThan(s1.attackIntervalMs);
   });
 
   it('computes kanji rarity progression accurately', () => {

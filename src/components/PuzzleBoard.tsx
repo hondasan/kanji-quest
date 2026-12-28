@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Eye, Lightbulb, Sparkles, Trash2 } from 'lucide-react';
 import type { KanjiQuestion, TrayPiece } from '../types/game';
+import { LAYOUT_LABEL } from '../utils/gameLogic';
 import { sound } from '../utils/sound';
 import { KanjiPartGlyph } from './KanjiPartGlyph';
 
@@ -10,6 +11,7 @@ interface PuzzleBoardProps {
   combo: number;
   skillCharge: number; // 0..5（5で必殺満タン）
   hintShown: boolean;
+  hintIsFree?: boolean;
   disabled?: boolean;
   onRequestPenaltyHint: () => void;
   onUseSkillEliminateDummies: () => void;
@@ -32,25 +34,32 @@ interface DragState {
   isDragging: boolean;
 }
 
-const LAYOUT_BADGE: Record<KanjiQuestion['layout'], string> = {
-  lr: '左右',
-  tb: '上下',
-  lcr: '左中右',
-  tare: 'たれ',
-  nyo: 'にょう',
-  kamae: 'かまえ',
-};
+// 墨しぶきパーティクル12粒の放射方向ベクトル
+const INK_PARTICLES: Array<{ tx: string; ty: string; rot: string; size: number; color: string }> = [
+  { tx: '-74px', ty: '-58px', rot: '-40deg', size: 10, color: '#171a26' },
+  { tx: '72px', ty: '-62px', rot: '50deg', size: 11, color: '#171a26' },
+  { tx: '-82px', ty: '48px', rot: '-80deg', size: 9, color: '#171a26' },
+  { tx: '84px', ty: '52px', rot: '75deg', size: 10, color: '#171a26' },
+  { tx: '0px', ty: '-86px', rot: '20deg', size: 8, color: '#f59e0b' },
+  { tx: '0px', ty: '82px', rot: '-30deg', size: 8, color: '#f43f5e' },
+  { tx: '-96px', ty: '-4px', rot: '110deg', size: 7, color: '#f59e0b' },
+  { tx: '96px', ty: '-6px', rot: '-95deg', size: 7, color: '#22d3ee' },
+  { tx: '-48px', ty: '-78px', rot: '-15deg', size: 6, color: '#f43f5e' },
+  { tx: '50px', ty: '-76px', rot: '35deg', size: 6, color: '#fcd34d' },
+  { tx: '-56px', ty: '72px', rot: '60deg', size: 7, color: '#171a26' },
+  { tx: '58px', ty: '70px', rot: '-55deg', size: 7, color: '#171a26' },
+];
 
 /**
- * 漢字パズル盤面（中段35%）＋部品トレイ（下段35%）
- * Pointer Events によるドラッグ＆ドロップ（タッチ時-40pxオフセット＆マグネット吸着）と
- * タップ最速入力を完全両立する。
+ * お題インラインパズルカード（例文中の空欄そのものがパズル枠）＋直下の部品トレイ
+ * 全10種レイアウト・アクティブ枠ガイド・墨しぶきパーティクル・ハイブリッド操作対応。
  */
 export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
   question,
   trayPieces,
   skillCharge,
   hintShown,
+  hintIsFree = false,
   disabled = false,
   onRequestPenaltyHint,
   onUseSkillEliminateDummies,
@@ -81,7 +90,6 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
     timersRef.current = [];
   }, []);
 
-  // 問題切替時に盤面リセット
   useEffect(() => {
     clearTimers();
     const fresh = Array<TrayPiece | null>(question.slots.length).fill(null);
@@ -94,7 +102,6 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
     onSlotsChange?.(0, question.slots.length);
   }, [question.id, question.slots.length, clearTimers, onSlotsChange]);
 
-  // 消去スキルでトレイ上のダミーが消されたら、誤って装着済みでも除去
   useEffect(() => {
     const eliminatedIds = new Set(
       trayPieces.filter((p) => p.eliminated).map((p) => p.id),
@@ -118,7 +125,7 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
         setPhase('converging');
         const t = window.setTimeout(() => {
           onSolved();
-        }, 680);
+        }, 700);
         timersRef.current.push(t);
       } else {
         setPhase('wrong');
@@ -143,16 +150,13 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
       const prev = placedRef.current;
       const next = [...prev];
 
-      // 元スロットから抜く
       if (fromSlotIndex !== null) {
         next[fromSlotIndex] = null;
       } else {
-        // 既に別の枠に入っていたら重複させない
         const existingIdx = next.findIndex((p) => p?.id === piece.id);
         if (existingIdx !== -1) next[existingIdx] = null;
       }
 
-      // 移動先にすでに別の部品が入っていれば入れ替え
       const displaced = next[targetSlotIndex];
       next[targetSlotIndex] = piece;
       if (displaced && fromSlotIndex !== null) {
@@ -198,34 +202,37 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
   );
 
   /**
-   * 座標から吸着先の空き枠を判定する
-   * 重なり構造（tare / nyo / kamae）では内側スロット（index 1）を必ず優先する
+   * 座標から吸着先スロットを判定
+   * 重なり構造（tare, tare_tb, nyo, kamae）では内側スロットを必ず優先する
    */
   const findTargetSlot = useCallback(
     (x: number, y: number): number | null => {
       const isOverlapLayout =
         question.layout === 'tare' ||
+        question.layout === 'tare_tb' ||
         question.layout === 'nyo' ||
         question.layout === 'kamae';
 
       if (isOverlapLayout) {
-        const innerEl = slotRefs.current[1];
-        if (innerEl) {
+        const innerIndices = question.layout === 'tare_tb' ? [1, 2] : [1];
+        for (const innerIdx of innerIndices) {
+          const innerEl = slotRefs.current[innerIdx];
+          if (!innerEl) continue;
           const r = innerEl.getBoundingClientRect();
-          const pad = 8;
+          const pad = 6;
           if (
             x >= r.left - pad &&
             x <= r.right + pad &&
             y >= r.top - pad &&
             y <= r.bottom + pad
           ) {
-            return 1;
+            return innerIdx;
           }
         }
         const outerEl = slotRefs.current[0];
         if (outerEl) {
           const r = outerEl.getBoundingClientRect();
-          const pad = 22;
+          const pad = 20;
           if (
             x >= r.left - pad &&
             x <= r.right + pad &&
@@ -238,15 +245,14 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
         return null;
       }
 
-      // 通常レイアウト（lr / tb / lcr）：矩形内または近傍で最も近い枠
       let bestIdx: number | null = null;
       let bestDist = Infinity;
-      const maxMagnetDist = 96;
+      const maxMagnetDist = 86;
 
       slotRefs.current.forEach((el, idx) => {
         if (!el) return;
         const r = el.getBoundingClientRect();
-        if (x >= r.left - 8 && x <= r.right + 8 && y >= r.top - 8 && y <= r.bottom + 8) {
+        if (x >= r.left - 6 && x <= r.right + 6 && y >= r.top - 6 && y <= r.bottom + 6) {
           bestIdx = idx;
           bestDist = 0;
           return;
@@ -265,7 +271,6 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
     [question.layout],
   );
 
-  // Pointer Events 統一ハンドラ
   const startPointer = (
     e: React.PointerEvent,
     piece: TrayPiece,
@@ -306,8 +311,6 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
     const moved = Math.hypot(e.clientX - cur.startX, e.clientY - cur.startY);
     const isDragging = cur.isDragging || moved >= 8;
     const offsetY = e.pointerType === 'touch' ? -40 : 0;
-    const hitX = e.clientX;
-    const hitY = e.clientY + offsetY;
 
     const updated: DragState = {
       ...cur,
@@ -319,7 +322,7 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
     setDrag(updated);
 
     if (isDragging) {
-      setHoverSlot(findTargetSlot(hitX, hitY));
+      setHoverSlot(findTargetSlot(e.clientX, e.clientY + offsetY));
     }
   };
 
@@ -343,7 +346,6 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
       return;
     }
 
-    // タップ入力扱い（移動距離 < 8px）
     if (cur.fromSlotIndex !== null) {
       returnSlotToTray(cur.fromSlotIndex);
     } else {
@@ -358,13 +360,22 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
   };
 
   const usedIds = new Set(placed.filter(Boolean).map((p) => p!.id));
+  const activeSlotIdx = placed.findIndex((p) => p === null);
   const skillReady = skillCharge >= 5;
   const skillPct = Math.min(100, (skillCharge / 5) * 100);
   const canEliminate =
     skillReady &&
     trayPieces.some((p) => p.isDummy && !p.eliminated && !usedIds.has(p.id));
 
-  // スロット枠のレンダリングヘルパー
+  const typeLabel =
+    question.type === 'context'
+      ? '同音異義'
+      : question.type === 'idiom'
+        ? '熟語穴埋'
+        : '部首ヒント';
+
+  const [beforeText = '', afterText = ''] = question.prompt.split('［ ］');
+
   const renderSlotBox = (
     idx: number,
     className: string,
@@ -374,6 +385,8 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
   ) => {
     const piece = placed[idx];
     const isHovered = hoverSlot === idx && phase === 'playing';
+    const isActiveGuide =
+      !piece && activeSlotIdx === idx && !isHovered && phase === 'playing' && !disabled;
     const isWrong = phase === 'wrong';
     const isConverging = phase === 'converging';
 
@@ -394,16 +407,18 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
         data-slot-index={idx}
         className={`flex items-center justify-center rounded-xl transition-all cursor-pointer select-none touch-none ${className} ${
           isWrong
-            ? 'border-2 border-rose-500 bg-rose-500/25 shadow-[0_0_16px_rgba(244,63,94,0.65)]'
+            ? 'border-2 border-rose-500 bg-rose-500/25 shadow-[0_0_14px_rgba(244,63,94,0.65)]'
             : isConverging
-              ? 'border-2 border-amber-300 bg-amber-300/25 shadow-[0_0_24px_rgba(252,211,77,0.85)]'
+              ? 'border-2 border-amber-300 bg-amber-300/25 shadow-[0_0_20px_rgba(252,211,77,0.85)]'
               : isHovered
-                ? 'border-2 border-amber-300 bg-amber-300/25 scale-[1.03] shadow-[0_0_18px_rgba(245,158,11,0.75)]'
+                ? 'border-2 border-amber-300 bg-amber-300/25 scale-[1.03] shadow-[0_0_16px_rgba(245,158,11,0.75)]'
                 : piece
                   ? variant === 'slot-normal'
-                    ? 'border-2 border-amber-400/90 bg-[#faf6ee] text-slate-900 shadow-lg'
+                    ? 'border-2 border-amber-400/90 bg-[#faf6ee] text-slate-900 shadow-md'
                     : 'text-[#faf6ee]'
-                  : 'border-2 border-dashed border-amber-300/45 bg-slate-900/45 text-amber-200/50'
+                  : isActiveGuide
+                    ? 'border-2 border-dashed bg-cyan-400/12 text-cyan-200 slot-active-guide'
+                    : 'border-2 border-dashed border-amber-300/40 bg-slate-900/45 text-amber-200/50'
         }`}
       >
         {piece ? (
@@ -417,7 +432,7 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
             </div>
           )
         ) : (
-          <span className="text-[11px] font-bold pointer-events-none select-none">
+          <span className="text-[10px] font-black pointer-events-none select-none">
             {placeholderLabel}
           </span>
         )}
@@ -428,229 +443,289 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       {/* =================================================================
-          中段（約35%）：漢字パズル枠 + ヒント + 必殺スキル2ミニボタン
+          中段（お題インラインパズルカード）：問題文の空欄＝パズル枠
       ================================================================= */}
-      <div className="h-[50%] min-h-0 px-3 py-2 flex items-center justify-center gap-2.5">
-        {/* 左：構造ガイド付きパズル枠 */}
-        <div className="relative flex-1 max-w-[235px] h-full max-h-[215px] aspect-square flex flex-col">
-          <div className="absolute -top-1.5 left-2 z-20 px-2 py-0.5 rounded-full bg-slate-900/95 border border-amber-400/45 text-[10px] font-black text-amber-200">
-            {LAYOUT_BADGE[question.layout]}
-          </div>
-
-          <div
-            className={`relative w-full h-full rounded-2xl bg-[#1a2238]/90 border-2 border-amber-400/40 p-2.5 shadow-[inset_0_0_24px_rgba(0,0,0,0.45)] ${
-              phase === 'converging'
-                ? 'animate-converge'
-                : phase === 'wrong'
-                  ? 'animate-wrong-bounce'
-                  : ''
-            }`}
-          >
-            {/* 筆文字の完成漢字スタンプ演出 */}
-            {phase === 'converging' && (
-              <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
-                <div className="w-full h-full rounded-2xl bg-amber-300/20 flex items-center justify-center">
-                  <span
-                    className="font-brush text-[108px] leading-none text-amber-200 animate-brush-stamp drop-shadow-[0_0_22px_rgba(245,158,11,0.95)]"
-                    style={{ WebkitTextStroke: '2px rgba(15, 19, 32, 0.7)' }}
-                  >
-                    {question.kanji}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* 6種レイアウトテンプレート */}
-            {question.layout === 'lr' && (
-              <div className="w-full h-full grid grid-cols-[44%_1fr] gap-2">
-                {renderSlotBox(0, 'h-full', 'slot-normal', '左', 'text-5xl')}
-                {renderSlotBox(1, 'h-full', 'slot-normal', '右', 'text-5xl')}
-              </div>
-            )}
-
-            {question.layout === 'tb' && (
-              <div className="w-full h-full grid grid-rows-[46%_1fr] gap-2">
-                {renderSlotBox(0, 'w-full', 'slot-normal', '上', 'text-4xl')}
-                {renderSlotBox(1, 'w-full', 'slot-normal', '下', 'text-4xl')}
-              </div>
-            )}
-
-            {question.layout === 'lcr' && (
-              <div className="w-full h-full grid grid-cols-[29%_1fr_29%] gap-1.5">
-                {renderSlotBox(0, 'h-full', 'slot-normal', '左', 'text-4xl')}
-                {renderSlotBox(1, 'h-full', 'slot-normal', '中', 'text-4xl')}
-                {renderSlotBox(2, 'h-full', 'slot-normal', '右', 'text-4xl')}
-              </div>
-            )}
-
-            {question.layout === 'tare' && (
-              <div className="relative w-full h-full">
-                {/* 外側（左上覆い）slot 0 */}
-                {renderSlotBox(
-                  0,
-                  'absolute inset-0 z-10',
-                  'slot-tare',
-                  '',
-                  'text-5xl',
-                )}
-                {!placed[0] && (
-                  <span className="pointer-events-none absolute top-1.5 left-2.5 z-10 text-[10px] font-bold text-amber-200/60">
-                    たれ（外）
-                  </span>
-                )}
-                {/* 内側（右下）slot 1 */}
-                {renderSlotBox(
-                  1,
-                  'absolute top-[30%] left-[32%] right-[5%] bottom-[5%] z-20',
-                  'slot-normal',
-                  '内側',
-                  'text-4xl',
-                )}
-              </div>
-            )}
-
-            {question.layout === 'nyo' && (
-              <div className="relative w-full h-full">
-                {/* 外側（左下支え）slot 0 */}
-                {renderSlotBox(
-                  0,
-                  'absolute inset-0 z-10',
-                  'slot-nyo',
-                  '',
-                  'text-5xl',
-                )}
-                {!placed[0] && (
-                  <span className="pointer-events-none absolute bottom-1.5 left-2.5 z-10 text-[10px] font-bold text-amber-200/60">
-                    にょう（外）
-                  </span>
-                )}
-                {/* 内側（右上）slot 1 */}
-                {renderSlotBox(
-                  1,
-                  'absolute top-[5%] left-[33%] right-[6%] bottom-[28%] z-20',
-                  'slot-normal',
-                  '内側',
-                  'text-4xl',
-                )}
-              </div>
-            )}
-
-            {question.layout === 'kamae' && (
-              <div className="relative w-full h-full">
-                {/* 外側（囲い）slot 0 */}
-                {renderSlotBox(
-                  0,
-                  'absolute inset-0 z-10',
-                  'slot-kamae',
-                  '',
-                  'text-5xl',
-                )}
-                {!placed[0] && (
-                  <span className="pointer-events-none absolute top-1 left-1/2 -translate-x-1/2 z-10 text-[10px] font-bold text-amber-200/60 whitespace-nowrap">
-                    かまえ（外）
-                  </span>
-                )}
-                {/* 内側（中央）slot 1 */}
-                {renderSlotBox(
-                  1,
-                  'absolute inset-[21%] z-20',
-                  'slot-normal',
-                  '中',
-                  'text-4xl',
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* 右：ヒント & 必殺スキル2ミニボタン */}
-        <div className="w-[104px] shrink-0 h-full max-h-[210px] flex flex-col justify-center gap-2">
-          {/* 通常ヒント */}
-          <button
-            type="button"
-            disabled={disabled || hintShown || phase !== 'playing'}
-            onClick={onRequestPenaltyHint}
-            className={`w-full py-2 px-2 rounded-xl border text-xs font-black flex flex-col items-center gap-0.5 transition active:scale-95 ${
-              hintShown
-                ? 'bg-cyan-950/50 border-cyan-500/30 text-cyan-300/60'
-                : 'bg-gradient-to-b from-cyan-500/25 to-slate-900 border-cyan-400/60 text-cyan-200 hover:bg-cyan-500/35'
-            }`}
-          >
-            <Lightbulb className="w-4 h-4" />
-            <span>{hintShown ? '表示中' : 'ヒント'}</span>
-          </button>
-
-          {/* 必殺スキルゲージ & 2ミニボタン */}
-          <div
-            className={`rounded-xl border p-2 flex flex-col gap-1.5 transition ${
-              skillReady
-                ? 'bg-amber-950/50 border-amber-300 animate-skill-glow'
-                : 'bg-slate-900/70 border-slate-700'
-            }`}
-          >
-            <div className="flex items-center justify-between text-[10px] font-black">
-              <span className={skillReady ? 'text-amber-300 flex items-center gap-0.5' : 'text-slate-400'}>
-                <Sparkles className="w-3 h-3" />
-                必殺
+      <div className="flex-[53] min-h-0 px-2.5 pt-2 pb-1.5 flex flex-col">
+        <div className="flex-1 min-h-0 rounded-2xl bg-gradient-to-br from-[#faf6ee] to-[#efe4cc] border-2 border-[#d5c199] shadow-[0_6px_22px_rgba(0,0,0,0.4)] px-3 py-2 flex flex-col justify-between text-slate-900 overflow-hidden">
+          {/* 上端：出題タイプ・学年・レイアウト */}
+          <div className="flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-1.5">
+              <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black">
+                {typeLabel}
               </span>
-              <span className={skillReady ? 'text-yellow-200' : 'text-slate-400'}>
-                {skillReady ? 'MAX!' : `${Math.min(5, skillCharge)}/5`}
+              <span className="px-2 py-0.5 rounded-full bg-slate-800 text-amber-200 text-[10px] font-black">
+                {LAYOUT_LABEL[question.layout]}（{slotCount}部品）
               </span>
             </div>
+            <span className="text-[10px] font-black text-slate-500">
+              小{question.grade}
+            </span>
+          </div>
 
-            <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+          {/* 中央：読み + 例文インラインパズル枠 */}
+          <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-1.5 py-1">
+            <div className="text-xl sm:text-2xl font-black text-rose-700 tracking-wider leading-none">
+              {question.reading}
+            </div>
+
+            <div className="w-full flex items-center justify-center gap-2 flex-nowrap px-0.5">
+              {beforeText && (
+                <span className="text-sm sm:text-base font-black text-slate-800 leading-snug text-right max-w-[30%] break-words">
+                  {beforeText}
+                </span>
+              )}
+
+              {/* インライン・パズル枠 */}
               <div
-                className={`h-full transition-all duration-300 ${
-                  skillReady
-                    ? 'bg-gradient-to-r from-amber-300 via-yellow-200 to-rose-400'
-                    : 'bg-amber-500/80'
+                className={`relative shrink-0 w-[144px] h-[144px] sm:w-[158px] sm:h-[158px] rounded-2xl bg-[#151c30] border-[3px] border-amber-500/80 p-2 shadow-[0_6px_18px_rgba(15,19,32,0.35),inset_0_0_20px_rgba(0,0,0,0.45)] ${
+                  phase === 'converging'
+                    ? 'animate-converge'
+                    : phase === 'wrong'
+                      ? 'animate-wrong-bounce'
+                      : ''
                 }`}
-                style={{ width: `${skillPct}%` }}
-              />
+              >
+                {/* 墨しぶきパーティクル & 筆文字完成漢字 */}
+                {phase === 'converging' && (
+                  <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
+                    {INK_PARTICLES.map((pt, i) => (
+                      <span
+                        key={i}
+                        className="absolute left-1/2 top-1/2 rounded-full animate-ink-burst"
+                        style={
+                          {
+                            width: pt.size,
+                            height: pt.size,
+                            backgroundColor: pt.color,
+                            '--tx': pt.tx,
+                            '--ty': pt.ty,
+                            '--rot': pt.rot,
+                          } as React.CSSProperties
+                        }
+                      />
+                    ))}
+                    <div className="w-full h-full rounded-xl bg-amber-300/25 flex items-center justify-center">
+                      <span
+                        className="font-brush text-[98px] leading-none text-amber-200 animate-brush-stamp drop-shadow-[0_0_20px_rgba(245,158,11,0.95)]"
+                        style={{ WebkitTextStroke: '2px rgba(15, 19, 32, 0.7)' }}
+                      >
+                        {question.kanji}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {/* ===== 2パーツ（5種） ===== */}
+                {question.layout === 'lr' && (
+                  <div className="w-full h-full grid grid-cols-[44%_1fr] gap-1.5">
+                    {renderSlotBox(0, 'h-full', 'slot-normal', '左', 'text-4xl')}
+                    {renderSlotBox(1, 'h-full', 'slot-normal', '右', 'text-4xl')}
+                  </div>
+                )}
+
+                {question.layout === 'tb' && (
+                  <div className="w-full h-full grid grid-rows-[46%_1fr] gap-1.5">
+                    {renderSlotBox(0, 'w-full', 'slot-normal', '上', 'text-3xl')}
+                    {renderSlotBox(1, 'w-full', 'slot-normal', '下', 'text-3xl')}
+                  </div>
+                )}
+
+                {question.layout === 'tare' && (
+                  <div className="relative w-full h-full">
+                    {renderSlotBox(0, 'absolute inset-0 z-10', 'slot-tare', '', 'text-4xl')}
+                    {!placed[0] && (
+                      <span className="pointer-events-none absolute top-1 left-2 z-10 text-[9px] font-black text-amber-200/70">
+                        外(たれ)
+                      </span>
+                    )}
+                    {renderSlotBox(1, 'absolute top-[30%] left-[32%] right-[5%] bottom-[5%] z-20', 'slot-normal', '内', 'text-3xl')}
+                  </div>
+                )}
+
+                {question.layout === 'nyo' && (
+                  <div className="relative w-full h-full">
+                    {renderSlotBox(0, 'absolute inset-0 z-10', 'slot-nyo', '', 'text-4xl')}
+                    {!placed[0] && (
+                      <span className="pointer-events-none absolute bottom-1 left-2 z-10 text-[9px] font-black text-amber-200/70">
+                        外(にょう)
+                      </span>
+                    )}
+                    {renderSlotBox(1, 'absolute top-[5%] left-[33%] right-[6%] bottom-[29%] z-20', 'slot-normal', '内', 'text-3xl')}
+                  </div>
+                )}
+
+                {question.layout === 'kamae' && (
+                  <div className="relative w-full h-full">
+                    {renderSlotBox(0, 'absolute inset-0 z-10', 'slot-kamae', '', 'text-4xl')}
+                    {!placed[0] && (
+                      <span className="pointer-events-none absolute top-0.5 left-1/2 -translate-x-1/2 z-10 text-[9px] font-black text-amber-200/70 whitespace-nowrap">
+                        外(かまえ)
+                      </span>
+                    )}
+                    {renderSlotBox(1, 'absolute inset-[22%] z-20', 'slot-normal', '中', 'text-3xl')}
+                  </div>
+                )}
+
+                {/* ===== 3パーツ（5種） ===== */}
+                {question.layout === 'lcr' && (
+                  <div className="w-full h-full grid grid-cols-[29%_1fr_29%] gap-1">
+                    {renderSlotBox(0, 'h-full', 'slot-normal', '左', 'text-3xl')}
+                    {renderSlotBox(1, 'h-full', 'slot-normal', '中', 'text-3xl')}
+                    {renderSlotBox(2, 'h-full', 'slot-normal', '右', 'text-3xl')}
+                  </div>
+                )}
+
+                {question.layout === 'tare_tb' && (
+                  <div className="relative w-full h-full">
+                    {renderSlotBox(0, 'absolute inset-0 z-10', 'slot-tare', '', 'text-4xl')}
+                    {!placed[0] && (
+                      <span className="pointer-events-none absolute top-0.5 left-2 z-10 text-[9px] font-black text-amber-200/70">
+                        外(たれ)
+                      </span>
+                    )}
+                    <div className="absolute top-[27%] left-[30%] right-[5%] bottom-[5%] z-20 grid grid-rows-2 gap-1">
+                      {renderSlotBox(1, 'w-full h-full', 'slot-normal', '上', 'text-2xl')}
+                      {renderSlotBox(2, 'w-full h-full', 'slot-normal', '下', 'text-2xl')}
+                    </div>
+                  </div>
+                )}
+
+                {question.layout === 'l_tb' && (
+                  <div className="w-full h-full grid grid-cols-[38%_1fr] gap-1.5">
+                    {renderSlotBox(0, 'h-full', 'slot-normal', '左', 'text-3xl')}
+                    <div className="grid grid-rows-2 gap-1 h-full">
+                      {renderSlotBox(1, 'w-full h-full', 'slot-normal', '右上', 'text-2xl')}
+                      {renderSlotBox(2, 'w-full h-full', 'slot-normal', '右下', 'text-2xl')}
+                    </div>
+                  </div>
+                )}
+
+                {question.layout === 'lr_b' && (
+                  <div className="w-full h-full grid grid-rows-[1fr_44%] gap-1.5">
+                    <div className="grid grid-cols-2 gap-1 h-full">
+                      {renderSlotBox(0, 'w-full h-full', 'slot-normal', '左上', 'text-2xl')}
+                      {renderSlotBox(1, 'w-full h-full', 'slot-normal', '右上', 'text-2xl')}
+                    </div>
+                    {renderSlotBox(2, 'w-full h-full', 'slot-normal', '下', 'text-3xl')}
+                  </div>
+                )}
+
+                {question.layout === 't_lr' && (
+                  <div className="w-full h-full grid grid-rows-[38%_1fr] gap-1.5">
+                    {renderSlotBox(0, 'w-full h-full', 'slot-normal', '上', 'text-2xl')}
+                    <div className="grid grid-cols-2 gap-1 h-full">
+                      {renderSlotBox(1, 'w-full h-full', 'slot-normal', '左下', 'text-2xl')}
+                      {renderSlotBox(2, 'w-full h-full', 'slot-normal', '右下', 'text-2xl')}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {afterText && (
+                <span className="text-sm sm:text-base font-black text-slate-800 leading-snug text-left max-w-[30%] break-words">
+                  {afterText}
+                </span>
+              )}
             </div>
+          </div>
 
-            <button
-              type="button"
-              disabled={disabled || !canEliminate || phase !== 'playing'}
-              onClick={onUseSkillEliminateDummies}
-              className={`w-full py-1.5 px-1.5 rounded-lg text-[10px] font-black flex items-center justify-center gap-1 border transition active:scale-95 ${
-                canEliminate && phase === 'playing'
-                  ? 'bg-gradient-to-r from-rose-500 to-amber-500 border-yellow-200 text-white shadow'
-                  : 'bg-slate-800/80 border-slate-700 text-slate-500'
-              }`}
-            >
-              <Trash2 className="w-3 h-3 shrink-0" />
-              <span>ダミー消去</span>
-            </button>
+          {/* 下端：ヒント表示（あれば1行）＋ アクションバー（ヒント / 必殺2ミニボタン） */}
+          <div className="shrink-0 flex flex-col gap-1">
+            {hintShown && (
+              <div
+                className={`rounded-lg px-2 py-0.5 text-[11px] font-black flex items-center gap-1 truncate ${
+                  hintIsFree
+                    ? 'bg-amber-200/80 text-amber-950 border border-amber-400'
+                    : 'bg-cyan-100 text-cyan-950 border border-cyan-400'
+                }`}
+              >
+                <Sparkles className="w-3 h-3 shrink-0" />
+                <span className="truncate">
+                  {question.radical.name}：{question.radical.meaning}
+                </span>
+              </div>
+            )}
 
-            <button
-              type="button"
-              disabled={disabled || !skillReady || hintShown || phase !== 'playing'}
-              onClick={onUseSkillFreeHint}
-              className={`w-full py-1.5 px-1.5 rounded-lg text-[10px] font-black flex items-center justify-center gap-1 border transition active:scale-95 ${
-                skillReady && !hintShown && phase === 'playing'
-                  ? 'bg-gradient-to-r from-amber-400 to-yellow-300 border-white text-slate-950 shadow'
-                  : 'bg-slate-800/80 border-slate-700 text-slate-500'
-              }`}
-            >
-              <Eye className="w-3 h-3 shrink-0" />
-              <span>無料ヒント</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={disabled || hintShown || phase !== 'playing'}
+                onClick={onRequestPenaltyHint}
+                className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-black inline-flex items-center gap-1 transition active:scale-95 shrink-0 ${
+                  hintShown
+                    ? 'bg-slate-200 border-slate-300 text-slate-400'
+                    : 'bg-cyan-600 border-cyan-700 text-white hover:bg-cyan-500 shadow'
+                }`}
+              >
+                <Lightbulb className="w-3.5 h-3.5" />
+                <span>{hintShown ? '表示中' : 'ヒント'}</span>
+              </button>
+
+              <div
+                className={`flex-1 min-w-0 rounded-xl border px-2 py-1 flex items-center gap-1.5 transition ${
+                  skillReady
+                    ? 'bg-amber-100 border-amber-500 animate-skill-glow'
+                    : 'bg-slate-900/10 border-slate-400/50'
+                }`}
+              >
+                <div className="flex flex-col shrink-0 w-10">
+                  <span className={`text-[9px] font-black leading-none ${skillReady ? 'text-amber-700' : 'text-slate-600'}`}>
+                    {skillReady ? 'MAX!' : `必殺${Math.min(5, skillCharge)}/5`}
+                  </span>
+                  <div className="h-1.5 mt-0.5 rounded-full bg-slate-300 overflow-hidden">
+                    <div
+                      className={`h-full transition-all duration-300 ${
+                        skillReady ? 'bg-gradient-to-r from-amber-500 to-rose-500' : 'bg-amber-500'
+                      }`}
+                      style={{ width: `${skillPct}%` }}
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={disabled || !canEliminate || phase !== 'playing'}
+                  onClick={onUseSkillEliminateDummies}
+                  className={`flex-1 py-1 px-1 rounded-lg text-[10px] font-black inline-flex items-center justify-center gap-0.5 border transition active:scale-95 whitespace-nowrap ${
+                    canEliminate && phase === 'playing'
+                      ? 'bg-gradient-to-r from-rose-500 to-amber-500 border-yellow-200 text-white shadow'
+                      : 'bg-slate-200 border-slate-300 text-slate-400'
+                  }`}
+                >
+                  <Trash2 className="w-3 h-3 shrink-0" />
+                  <span>消去</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={disabled || !skillReady || hintShown || phase !== 'playing'}
+                  onClick={onUseSkillFreeHint}
+                  className={`flex-1 py-1 px-1 rounded-lg text-[10px] font-black inline-flex items-center justify-center gap-0.5 border transition active:scale-95 whitespace-nowrap ${
+                    skillReady && !hintShown && phase === 'playing'
+                      ? 'bg-amber-400 border-amber-600 text-slate-950 shadow'
+                      : 'bg-slate-200 border-slate-300 text-slate-400'
+                  }`}
+                >
+                  <Eye className="w-3 h-3 shrink-0" />
+                  <span>無料</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
       {/* =================================================================
-          下段（約35%）：部品トレイ（2行×3列・大きめタップ領域）
+          下段（部品トレイ）：問題カードのすぐ下で同時視認！
       ================================================================= */}
-      <div className="h-[50%] min-h-0 px-3 pt-1.5 pb-3 bg-gradient-to-t from-[#1a2238]/95 to-[#121728]/80 border-t border-amber-400/25 flex flex-col">
-        <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 mb-1.5 px-0.5 shrink-0">
-          <span>部品をタップ or ドラッグして枠へ</span>
-          <span>装着済み枠タップでもどる</span>
+      <div className="flex-[47] min-h-0 px-2.5 pt-1 pb-2.5 bg-gradient-to-t from-[#1a2238]/95 to-[#0f1320]/70 flex flex-col">
+        <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 mb-1 px-0.5 shrink-0">
+          <span>部品をタップ or ドラッグ（光る枠に入るよ）</span>
+          <span>枠タップでもどる</span>
         </div>
 
         <div
-          className={`flex-1 min-h-0 grid gap-2.5 ${
+          className={`flex-1 min-h-0 grid gap-2 ${
             trayPieces.length <= 4
               ? 'grid-cols-2 grid-rows-2'
               : trayPieces.length <= 6
@@ -685,7 +760,7 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
                 data-piece-id={piece.id}
                 className={`rounded-2xl flex items-center justify-center text-4xl sm:text-5xl transition-all touch-none select-none ${
                   isPlaced
-                    ? 'border-2 border-dashed border-slate-700/80 bg-slate-900/40 text-slate-600 opacity-40'
+                    ? 'border-2 border-dashed border-slate-700/80 bg-slate-900/40 text-slate-600 opacity-35'
                     : isBeingDragged
                       ? 'washi-tile opacity-25 scale-95'
                       : 'washi-tile hover:brightness-105 active:translate-y-0.5 cursor-grab'
@@ -698,7 +773,7 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
         </div>
       </div>
 
-      {/* ドラッグ中のフローティングゴースト（タッチ時は-40px上へオフセット） */}
+      {/* ドラッグ中のフローティングゴースト（タッチ時は-40px上オフセット） */}
       {drag?.isDragging && (
         <div
           className="pointer-events-none fixed z-50 w-20 h-20 -ml-10 -mt-10 rounded-2xl washi-tile-dragging flex items-center justify-center text-5xl"

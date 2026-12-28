@@ -182,6 +182,10 @@ export const App: React.FC = () => {
         setRoute({ name: 'dojo' });
         return;
       }
+      if (summary.mode === 'endless') {
+        setRoute({ name: 'endless' });
+        return;
+      }
       if (lastP2PSession) {
         if (rematchStatus === 'requested' && lastP2PSession.role === 'host') {
           startRematchAsHost(lastP2PSession);
@@ -206,6 +210,7 @@ export const App: React.FC = () => {
           setRoute({ name: 'solo', stageId });
         }}
         onStartDojo={() => setRoute({ name: 'dojo' })}
+        onStartEndless={() => setRoute({ name: 'endless' })}
         onOpenP2PLobby={() => setRoute({ name: 'p2p-lobby' })}
         onOpenEncyclopedia={() => setRoute({ name: 'encyclopedia' })}
         onToggleMute={handleToggleMute}
@@ -231,6 +236,19 @@ export const App: React.FC = () => {
     return (
       <SoloBattleScreen
         mode="dojo"
+        save={save}
+        onUpdateSave={setSave}
+        onToggleMute={handleToggleMute}
+        onFinish={handleFinishBattle}
+        onExit={handleGoHome}
+      />
+    );
+  }
+
+  if (route.name === 'endless') {
+    return (
+      <SoloBattleScreen
+        mode="endless"
         save={save}
         onUpdateSave={setSave}
         onToggleMute={handleToggleMute}

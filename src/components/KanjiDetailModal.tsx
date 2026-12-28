@@ -1,7 +1,7 @@
 import React from 'react';
 import { BookOpen, AlertTriangle, Sparkles, X } from 'lucide-react';
 import type { KanjiProgress, KanjiQuestion } from '../types/game';
-import { getKanjiRarity } from '../utils/gameLogic';
+import { getKanjiRarity, LAYOUT_LABEL } from '../utils/gameLogic';
 import { KanjiPartGlyph } from './KanjiPartGlyph';
 
 interface KanjiDetailModalProps {
@@ -16,15 +16,6 @@ const RARITY_LABELS = {
   silver: { label: '銀', badge: 'bg-slate-500/80 text-white border border-slate-300/80' },
   gold: { label: '金', badge: 'bg-amber-500/90 text-slate-950 border border-yellow-200' },
   rainbow: { label: '虹ホロ', badge: 'bg-gradient-to-r from-rose-400 via-amber-300 to-cyan-400 text-slate-950 font-black' },
-};
-
-const LAYOUT_LABELS = {
-  lr: '左右（へん・つくり）',
-  tb: '上下（かんむり・あし）',
-  lcr: '左中右（3パーツ）',
-  tare: 'たれ（左上から覆う）',
-  nyo: 'にょう（左下から支える）',
-  kamae: 'かまえ（外側から囲う）',
 };
 
 export const KanjiDetailModal: React.FC<KanjiDetailModalProps> = ({
@@ -58,7 +49,6 @@ export const KanjiDetailModal: React.FC<KanjiDetailModalProps> = ({
             <X className="w-5 h-5" />
           </button>
 
-          {/* ヘッダー：漢字大表示 */}
           <div className="flex items-center gap-4 mb-4">
             <div className="washi-tile w-24 h-24 rounded-2xl flex items-center justify-center shrink-0">
               <span className="font-brush text-6xl text-slate-900 leading-none">
@@ -83,11 +73,10 @@ export const KanjiDetailModal: React.FC<KanjiDetailModalProps> = ({
             </div>
           </div>
 
-          {/* パーツ分解 */}
           <div className="rounded-xl bg-slate-900/70 border border-slate-700/80 p-3 mb-3">
             <div className="text-[11px] font-bold text-slate-400 mb-2 flex items-center justify-between">
               <span>部品のくみあわせ</span>
-              <span className="text-cyan-300">{LAYOUT_LABELS[question.layout]}</span>
+              <span className="text-cyan-300">{LAYOUT_LABEL[question.layout]}</span>
             </div>
             <div className="flex items-center justify-center gap-2 flex-wrap">
               {question.slots.map((slot, idx) => (
@@ -107,7 +96,6 @@ export const KanjiDetailModal: React.FC<KanjiDetailModalProps> = ({
             </div>
           </div>
 
-          {/* 部首 */}
           <div className="rounded-xl bg-cyan-950/40 border border-cyan-500/35 p-3 mb-3">
             <div className="flex items-center gap-1.5 text-cyan-300 font-bold text-xs mb-1">
               <Sparkles className="w-3.5 h-3.5" />
@@ -121,7 +109,6 @@ export const KanjiDetailModal: React.FC<KanjiDetailModalProps> = ({
             </p>
           </div>
 
-          {/* 成り立ち */}
           <div className="rounded-xl bg-slate-900/70 border border-slate-700/80 p-3 mb-3">
             <div className="flex items-center gap-1.5 text-amber-300 font-bold text-xs mb-1">
               <BookOpen className="w-3.5 h-3.5" />
@@ -132,7 +119,6 @@ export const KanjiDetailModal: React.FC<KanjiDetailModalProps> = ({
             </p>
           </div>
 
-          {/* 同音異義語・注意 */}
           {question.confusable && (
             <div className="rounded-xl bg-rose-950/40 border border-rose-500/40 p-3 mb-3">
               <div className="flex items-center gap-1.5 text-rose-300 font-bold text-xs mb-1">
@@ -145,7 +131,6 @@ export const KanjiDetailModal: React.FC<KanjiDetailModalProps> = ({
             </div>
           )}
 
-          {/* 成績 */}
           <div className="grid grid-cols-3 gap-2 text-center mt-3">
             <div className="rounded-xl bg-slate-800/80 py-2 px-1">
               <div className="text-[10px] text-slate-400">クリア回数</div>

@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BattleHud } from '../components/BattleHud';
-import { EffectsLayer, type EffectPopup } from '../components/EffectsLayer';
+import {
+  EffectsLayer,
+  type BossCutinData,
+  type EffectPopup,
+} from '../components/EffectsLayer';
 import type { MonsterState } from '../components/MonsterAvatar';
 import { PuzzleBoard } from '../components/PuzzleBoard';
 import { STAGE_MAP } from '../data/stages';
@@ -12,6 +16,7 @@ import type {
 } from '../types/game';
 import {
   buildDojoQueue,
+  buildEndlessStep,
   buildStageQueue,
   buildTrayParts,
   calculateSoloDamage,
@@ -25,7 +30,7 @@ import { sound } from '../utils/sound';
 import { applyBattleResults } from '../utils/storage';
 
 interface SoloBattleScreenProps {
-  mode: 'solo' | 'dojo';
+  mode: 'solo' | 'dojo' | 'endless';
   stageId?: string;
   save: PlayerSaveData;
   onUpdateSave: (next: PlayerSaveData) => void;
@@ -47,9 +52,16 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
   onExit,
 }) => {
   const stage = stageId ? STAGE_MAP[stageId] : undefined;
+  const endlessUsedRef = useRef<Set<string>>(new Set());
 
-  // 初回マウント時にキュー確定
   const initialPlan = useMemo(() => {
+    if (mode === 'endless') {
+      const first = buildEndlessStep(1, endlessUsedRef.current, save);
+      return {
+        steps: [first],
+        title: 'エンドレスサバイバル',
+      };
+    }
     if (mode === 'dojo') {
       return {
         steps: buildDojoQueue(save).steps,
@@ -66,15 +78,19 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, stageId]);
 
-  const steps: BattleStep[] = initialPlan.steps;
+  const [steps, setSteps] = useState<BattleStep[]>(initialPlan.steps);
   const totalQuestions = useMemo(
-    () => steps.reduce((acc, s) => acc + s.questionIds.length, 0),
-    [steps],
+    () =>
+      mode === 'endless'
+        ? undefined
+        : steps.reduce((acc, s) => acc + s.questionIds.length, 0),
+    [mode, steps],
   );
 
   const [stepIdx, setStepIdx] = useState(0);
   const [subIdx, setSubIdx] = useState(0);
   const [globalQIdx, setGlobalQIdx] = useState(0);
+  const [endlessCleared, setEndlessCleared] = useState(0);
 
   const currentStep = steps[stepIdx] ?? steps[0];
   const currentQuestionId =
@@ -84,7 +100,7 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
   const [playerHp, setPlayerHp] = useState(PLAYER_MAX_HP);
   const [enemyHp, setEnemyHp] = useState(currentStep.maxHp);
   const [enemyState, setEnemyState] = useState<MonsterState>('idle');
-  const [attackRatio, setAttackRatio] = useState(0); // 0..1
+  const [attackRatio, setAttackRatio] = useState(0);
   const [combo, setCombo] = useState(0);
   const [maxCombo, setMaxCombo] = useState(0);
   const [skillCharge, setSkillCharge] = useState(0);
@@ -97,6 +113,7 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
   const [totalMistakes, setTotalMistakes] = useState(0);
   const [busy, setBusy] = useState(false);
   const [finished, setFinished] = useState(false);
+  const [bossCutin, setBossCutin] = useState<BossCutinData | null>(null);
 
   const [slashTrigger, setSlashTrigger] = useState(0);
   const [shockwaveTrigger, setShockwaveTrigger] = useState(0);
@@ -110,14 +127,15 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
   const questionStartRef = useRef<number>(Date.now());
   const attackRatioRef = useRef(0);
   const popupIdRef = useRef(0);
+  const cutinShownForRef = useRef<Set<string>>(new Set());
 
   const pushPopup = useCallback(
-    (text: string, tone: EffectPopup['tone'], subtext?: string, topPercent = 30) => {
+    (text: string, tone: EffectPopup['tone'], subtext?: string, topPercent = 13) => {
       const id = ++popupIdRef.current;
       setPopups((prev) => [...prev.slice(-3), { id, text, subtext, tone, topPercent }]);
       window.setTimeout(() => {
         setPopups((prev) => prev.filter((p) => p.id !== id));
-      }, 1200);
+      }, 1150);
     },
     [],
   );
@@ -126,6 +144,33 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
     setShake(true);
     window.setTimeout(() => setShake(false), 360);
   }, []);
+
+  // ボス登場カットイン演出
+  useEffect(() => {
+    if (
+      currentStep.isBoss &&
+      subIdx === 0 &&
+      !cutinShownForRef.current.has(currentStep.stepId)
+    ) {
+      cutinShownForRef.current.add(currentStep.stepId);
+      setBusy(true);
+      sound.playOjama();
+      setBossCutin({
+        name: currentStep.enemyName,
+        subtitle:
+          mode === 'endless'
+            ? '倒すとHPが20回復するぞ！'
+            : `${currentStep.questionIds.length}問連続で撃破せよ！`,
+        monster: currentStep.monster,
+      });
+      const t = window.setTimeout(() => {
+        setBossCutin(null);
+        setBusy(false);
+        questionStartRef.current = Date.now();
+      }, 1150);
+      return () => window.clearTimeout(t);
+    }
+  }, [currentStep.isBoss, currentStep.stepId, currentStep.enemyName, currentStep.monster, currentStep.questionIds.length, subIdx, mode]);
 
   // 問題切替時の初期化
   useEffect(() => {
@@ -139,7 +184,14 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
   }, [currentQuestion.id, stepIdx, subIdx]);
 
   const finishBattle = useCallback(
-    (outcome: 'win' | 'lose', finalPlayerHp: number, finalScore: number, finalMaxCombo: number, finalMistakes: number) => {
+    (
+      outcome: 'win' | 'lose',
+      finalPlayerHp: number,
+      finalScore: number,
+      finalMaxCombo: number,
+      finalMistakes: number,
+      finalClearedCount: number,
+    ) => {
       if (finished) return;
       setFinished(true);
       setBusy(true);
@@ -149,12 +201,14 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
           ? calculateStageStars(finalPlayerHp, PLAYER_MAX_HP, finalMistakes)
           : undefined;
 
-      const { next, newlyUnlockedBadges, revengeClearedKanji } =
+      const { next, newlyUnlockedBadges, revengeClearedKanji, isNewBest } =
         applyBattleResults(save, resultsRef.current, finalMaxCombo, {
           stageId: mode === 'solo' ? stageId : undefined,
           stageCleared: mode === 'solo' && outcome === 'win',
           stars,
           score: finalScore,
+          endlessCleared: mode === 'endless' ? finalClearedCount : undefined,
+          endlessScore: mode === 'endless' ? finalScore : undefined,
         });
 
       onUpdateSave(next);
@@ -169,6 +223,8 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
         maxCombo: finalMaxCombo,
         stars,
         stageId: mode === 'solo' ? stageId : undefined,
+        clearedCount: mode === 'endless' ? finalClearedCount : undefined,
+        isNewBest: mode === 'endless' ? isNewBest : undefined,
         results: [...resultsRef.current],
         newlyUnlockedBadges,
         revengeClearedKanji,
@@ -177,9 +233,9 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
     [finished, mode, save, stageId, onUpdateSave, onFinish, initialPlan.title],
   );
 
-  // 敵攻撃ゲージ進行（50ms精度）
+  // 敵攻撃ゲージ進行
   useEffect(() => {
-    if (busy || finished) return;
+    if (busy || finished || bossCutin) return;
     const intervalMs = 50;
     const stepRatio = intervalMs / currentStep.attackIntervalMs;
 
@@ -191,7 +247,6 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
           setEnemyState((s) => (s === 'idle' ? 'charging' : s));
         }
         if (next >= 1) {
-          // 敵の攻撃発動！
           attackRatioRef.current = 0;
           setEnemyState('idle');
           sound.playMistake();
@@ -199,10 +254,17 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
           setCombo(0);
           setPlayerHp((hp) => {
             const newHp = Math.max(0, hp - currentStep.attackDamage);
-            pushPopup(`-${currentStep.attackDamage} HP`, 'rose', '敵の攻撃！', 22);
+            pushPopup(`-${currentStep.attackDamage} HP`, 'rose', '敵の攻撃！', 12);
             if (newHp <= 0) {
               window.setTimeout(() => {
-                finishBattle('lose', 0, score, maxCombo, totalMistakes);
+                finishBattle(
+                  mode === 'endless' ? 'win' : 'lose',
+                  0,
+                  score,
+                  maxCombo,
+                  totalMistakes,
+                  endlessCleared,
+                );
               }, 260);
             }
             return newHp;
@@ -217,14 +279,17 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
   }, [
     busy,
     finished,
+    bossCutin,
     currentStep.attackIntervalMs,
     currentStep.attackDamage,
     triggerShake,
     pushPopup,
     finishBattle,
+    mode,
     score,
     maxCombo,
     totalMistakes,
+    endlessCleared,
   ]);
 
   const handleRequestPenaltyHint = useCallback(() => {
@@ -233,7 +298,7 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
     setHintShown(true);
     setHintIsFree(false);
     setUsedPenaltyHint(true);
-    pushPopup('ヒント表示', 'cyan', 'スピードボーナス無効', 38);
+    pushPopup('ヒント表示', 'cyan', 'スピードボーナス無効', 16);
   }, [hintShown, pushPopup]);
 
   const handleUseSkillEliminateDummies = useCallback(() => {
@@ -250,7 +315,7 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
         return piece;
       });
     });
-    pushPopup('必殺！ダミー消去', 'gold', 'まちがい部品を2つ消した！', 34);
+    pushPopup('必殺！ダミー消去', 'gold', '2つ消した！', 14);
   }, [skillCharge, pushPopup]);
 
   const handleUseSkillFreeHint = useCallback(() => {
@@ -259,7 +324,7 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
     setSkillCharge(0);
     setHintShown(true);
     setHintIsFree(true);
-    pushPopup('必殺！無料ヒント', 'gold', 'クリティカル維持！', 34);
+    pushPopup('必殺！無料ヒント', 'gold', 'クリティカル維持！', 14);
   }, [skillCharge, hintShown, pushPopup]);
 
   const handleSolved = useCallback(() => {
@@ -273,13 +338,14 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
     const damage = calculateSoloDamage(baseDamage, nextCombo, crit);
     const gainedScore = Math.round((crit ? 180 : 120) * (1 + 0.1 * nextCombo));
     const nextScore = score + gainedScore;
+    const nextCleared = mode === 'endless' ? endlessCleared + 1 : endlessCleared;
 
     setCombo(nextCombo);
     setMaxCombo(nextMaxCombo);
     setSkillCharge((c) => Math.min(5, c + 1));
     setScore(nextScore);
+    if (mode === 'endless') setEndlessCleared(nextCleared);
 
-    // 結果記録
     const wasRevenge = currentStep.isRevenge;
     const noMiss = mistakesThisQ === 0 && !usedPenaltyHint;
     resultsRef.current.push({
@@ -293,7 +359,6 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
       revengeCleared: wasRevenge && noMiss,
     });
 
-    // 演出
     sound.playCombineSuccess(nextCombo);
     if (crit) sound.playCritical();
     setSlashTrigger((v) => v + 1);
@@ -301,14 +366,13 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
     triggerShake();
 
     if (wasRevenge && noMiss) {
-      pushPopup('リベンジ克服！', 'purple', `「${currentQuestion.kanji}」を攻略！`, 11);
+      pushPopup('リベンジ克服！', 'purple', `「${currentQuestion.kanji}」撃破！`, 11);
     } else if (crit) {
-      pushPopup('SPEED CRITICAL!', 'gold', `${damage} ダメージ！`, 12);
+      pushPopup('SPEED CRITICAL!', 'gold', `${damage} ダメージ！`, 11);
     } else {
-      pushPopup(`${damage} ダメージ！`, 'cyan', `+${gainedScore} pts`, 13);
+      pushPopup(`${damage} ダメージ！`, 'cyan', `+${gainedScore} pts`, 12);
     }
 
-    // クリティカルなら敵ゲージ押し戻し
     if (crit) {
       const pushed = Math.max(0, attackRatioRef.current - 0.25);
       attackRatioRef.current = pushed;
@@ -321,10 +385,43 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
     setEnemyState(isLastSubQuestion ? 'defeated' : 'hit');
     setBusy(true);
 
+    // エンドレスのボス撃破時は HP+20 回復
+    let updatedPlayerHp = playerHp;
+    if (mode === 'endless' && currentStep.isBoss && isLastSubQuestion) {
+      updatedPlayerHp = Math.min(PLAYER_MAX_HP, playerHp + 20);
+      setPlayerHp(updatedPlayerHp);
+      pushPopup('HP +20 回復！', 'emerald', '中ボス撃破ボーナス', 18);
+    }
+
     window.setTimeout(() => {
+      if (mode === 'endless') {
+        const nextStep = buildEndlessStep(
+          nextCleared + 1,
+          endlessUsedRef.current,
+          save,
+        );
+        setSteps((prev) => [...prev, nextStep]);
+        setStepIdx((i) => i + 1);
+        setSubIdx(0);
+        setEnemyHp(nextStep.maxHp);
+        setGlobalQIdx((g) => g + 1);
+        setEnemyState('idle');
+        attackRatioRef.current = 0;
+        setAttackRatio(0);
+        setBusy(false);
+        return;
+      }
+
       const isLastStep = stepIdx + 1 >= steps.length;
       if (isLastSubQuestion && isLastStep) {
-        finishBattle('win', playerHp, nextScore, nextMaxCombo, totalMistakes);
+        finishBattle(
+          'win',
+          updatedPlayerHp,
+          nextScore,
+          nextMaxCombo,
+          totalMistakes,
+          nextCleared,
+        );
         return;
       }
 
@@ -348,13 +445,16 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
     usedPenaltyHint,
     currentStep,
     score,
+    mode,
+    endlessCleared,
     mistakesThisQ,
     currentQuestion,
     subIdx,
     enemyHp,
+    playerHp,
+    save,
     stepIdx,
     steps,
-    playerHp,
     totalMistakes,
     triggerShake,
     pushPopup,
@@ -369,7 +469,7 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
 
     setPlayerHp((hp) => {
       const nextHp = Math.max(0, hp - MISTAKE_DAMAGE);
-      pushPopup(`ミス！ -${MISTAKE_DAMAGE} HP`, 'rose', 'コンボリセット', 26);
+      pushPopup(`ミス！ -${MISTAKE_DAMAGE} HP`, 'rose', 'コンボリセット', 14);
       if (nextHp <= 0) {
         resultsRef.current.push({
           questionId: currentQuestion.id,
@@ -381,7 +481,14 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
           wasRevenge: currentStep.isRevenge,
         });
         window.setTimeout(() => {
-          finishBattle('lose', 0, score, maxCombo, totalMistakes + 1);
+          finishBattle(
+            mode === 'endless' ? 'win' : 'lose',
+            0,
+            score,
+            maxCombo,
+            totalMistakes + 1,
+            endlessCleared,
+          );
         }, 420);
       }
       return nextHp;
@@ -394,14 +501,21 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
     usedPenaltyHint,
     currentStep.isRevenge,
     finishBattle,
+    mode,
     score,
     maxCombo,
     totalMistakes,
+    endlessCleared,
   ]);
 
-  const hintText = hintShown
-    ? `${currentQuestion.radical.name}：${currentQuestion.radical.meaning}`
-    : null;
+  // エンドレス途中でやめる時は記録を保存してリザルトへ
+  const handleExit = useCallback(() => {
+    if (mode === 'endless' && endlessCleared > 0) {
+      finishBattle('win', playerHp, score, maxCombo, totalMistakes, endlessCleared);
+      return;
+    }
+    onExit();
+  }, [mode, endlessCleared, finishBattle, playerHp, score, maxCombo, totalMistakes, onExit]);
 
   return (
     <div
@@ -414,22 +528,22 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
           slashTrigger={slashTrigger}
           shockwaveTrigger={shockwaveTrigger}
           popups={popups}
+          combo={combo}
+          bossCutin={bossCutin}
         />
 
         <BattleHud
-          mode="solo"
-          question={currentQuestion}
+          mode={mode === 'endless' ? 'endless' : 'solo'}
           questionIndex={globalQIdx}
           totalQuestions={totalQuestions}
           playerHp={playerHp}
           playerMaxHp={PLAYER_MAX_HP}
           combo={combo}
-          hintText={hintText}
-          hintIsFree={hintIsFree}
           muted={save.muted}
           onToggleMute={onToggleMute}
-          onExit={onExit}
+          onExit={handleExit}
           stageLabel={initialPlan.title}
+          endlessCleared={endlessCleared}
           enemyName={currentStep.enemyName}
           enemyMonster={currentStep.monster}
           enemyState={enemyState}
@@ -446,7 +560,8 @@ export const SoloBattleScreen: React.FC<SoloBattleScreenProps> = ({
           combo={combo}
           skillCharge={skillCharge}
           hintShown={hintShown}
-          disabled={busy || finished}
+          hintIsFree={hintIsFree}
+          disabled={busy || finished || Boolean(bossCutin)}
           onRequestPenaltyHint={handleRequestPenaltyHint}
           onUseSkillEliminateDummies={handleUseSkillEliminateDummies}
           onUseSkillFreeHint={handleUseSkillFreeHint}

@@ -27,6 +27,8 @@ export function createDefaultSaveData(): PlayerSaveData {
     unlockedBadges: [],
     maxComboEver: 0,
     revengeClearedCount: 0,
+    endlessBestCleared: 0,
+    endlessBestScore: 0,
   };
 }
 
@@ -74,6 +76,14 @@ export function loadSaveData(): PlayerSaveData {
         typeof parsed.revengeClearedCount === 'number'
           ? parsed.revengeClearedCount
           : 0,
+      endlessBestCleared:
+        typeof parsed.endlessBestCleared === 'number'
+          ? parsed.endlessBestCleared
+          : 0,
+      endlessBestScore:
+        typeof parsed.endlessBestScore === 'number'
+          ? parsed.endlessBestScore
+          : 0,
     };
   } catch {
     return createDefaultSaveData();
@@ -89,9 +99,6 @@ export function persistSaveData(save: PlayerSaveData): void {
   }
 }
 
-/**
- * バトル中の全問題結果をセーブデータに反映し、新規称号ID一覧を返す
- */
 export function applyBattleResults(
   prev: PlayerSaveData,
   results: QuestionResultRecord[],
@@ -102,11 +109,14 @@ export function applyBattleResults(
     stars?: 1 | 2 | 3;
     score?: number;
     p2pOutcome?: 'win' | 'lose' | 'draw';
+    endlessCleared?: number;
+    endlessScore?: number;
   },
 ): {
   next: PlayerSaveData;
   newlyUnlockedBadges: string[];
   revengeClearedKanji: string[];
+  isNewBest: boolean;
 } {
   const nextProgress = { ...prev.kanjiProgress };
   const revengeClearedKanji: string[] = [];
@@ -161,6 +171,12 @@ export function applyBattleResults(
   if (extra?.p2pOutcome === 'lose') nextP2P.losses += 1;
   if (extra?.p2pOutcome === 'draw') nextP2P.draws += 1;
 
+  const isNewBest =
+    (extra?.endlessCleared !== undefined &&
+      extra.endlessCleared > prev.endlessBestCleared) ||
+    (extra?.endlessScore !== undefined &&
+      extra.endlessScore > prev.endlessBestScore);
+
   const candidate: PlayerSaveData = {
     ...prev,
     kanjiProgress: nextProgress,
@@ -168,6 +184,14 @@ export function applyBattleResults(
     p2pStats: nextP2P,
     maxComboEver: Math.max(prev.maxComboEver, maxCombo),
     revengeClearedCount: prev.revengeClearedCount + revengeAdded,
+    endlessBestCleared: Math.max(
+      prev.endlessBestCleared,
+      extra?.endlessCleared ?? 0,
+    ),
+    endlessBestScore: Math.max(
+      prev.endlessBestScore,
+      extra?.endlessScore ?? 0,
+    ),
   };
 
   const newlyUnlockedBadges = evaluateNewBadges(candidate);
@@ -177,7 +201,7 @@ export function applyBattleResults(
   };
 
   persistSaveData(next);
-  return { next, newlyUnlockedBadges, revengeClearedKanji };
+  return { next, newlyUnlockedBadges, revengeClearedKanji, isNewBest };
 }
 
 export function updateHandicapInSave(

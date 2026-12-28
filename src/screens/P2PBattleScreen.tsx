@@ -631,10 +631,6 @@ export const P2PBattleScreen: React.FC<P2PBattleScreenProps> = ({
     pushPopup('必殺！無料ヒント', 'gold', 'ノーペナルティ！', 34);
   }, [skillCharge, hintShown, pushPopup]);
 
-  const hintText = hintShown
-    ? `${currentQuestion.radical.name}：${currentQuestion.radical.meaning}`
-    : null;
-
   return (
     <div
       className={`h-[100dvh] w-full overflow-hidden touch-none select-none bg-washi-dark ${
@@ -646,17 +642,15 @@ export const P2PBattleScreen: React.FC<P2PBattleScreenProps> = ({
           slashTrigger={slashTrigger}
           shockwaveTrigger={shockwaveTrigger}
           popups={popups}
+          combo={combo}
         />
 
         <BattleHud
           mode={mode === 'hp' ? 'p2p-hp' : 'p2p-score'}
-          question={currentQuestion}
           questionIndex={questionIdx}
           playerHp={playerHp}
           playerMaxHp={playerMaxHp}
           combo={combo}
-          hintText={hintText}
-          hintIsFree={hintIsFree}
           muted={save.muted}
           onToggleMute={onToggleMute}
           onExit={onExit}
@@ -678,6 +672,7 @@ export const P2PBattleScreen: React.FC<P2PBattleScreenProps> = ({
           combo={combo}
           skillCharge={skillCharge}
           hintShown={hintShown}
+          hintIsFree={hintIsFree}
           disabled={waitingOpponent || finished || Boolean(disconnectedMsg)}
           onRequestPenaltyHint={handleRequestPenaltyHint}
           onUseSkillEliminateDummies={handleUseSkillEliminateDummies}

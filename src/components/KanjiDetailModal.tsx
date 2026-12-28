@@ -75,25 +75,47 @@ export const KanjiDetailModal: React.FC<KanjiDetailModalProps> = ({
 
           <div className="rounded-xl bg-slate-900/70 border border-slate-700/80 p-3 mb-3">
             <div className="text-[11px] font-bold text-slate-400 mb-2 flex items-center justify-between">
-              <span>部品のくみあわせ</span>
+              <span>
+                {question.layout === 'single' ? '見きわめポイント（類字比較）' : '部品のくみあわせ'}
+              </span>
               <span className="text-cyan-300">{LAYOUT_LABEL[question.layout]}</span>
             </div>
-            <div className="flex items-center justify-center gap-2 flex-wrap">
-              {question.slots.map((slot, idx) => (
-                <React.Fragment key={`${slot}-${idx}`}>
-                  {idx > 0 && (
-                    <span className="text-amber-400 font-black text-lg">+</span>
-                  )}
-                  <div className="washi-tile w-12 h-12 rounded-xl flex items-center justify-center text-2xl">
-                    <KanjiPartGlyph part={slot} />
+            {question.layout === 'single' ? (
+              <div className="flex items-center justify-center gap-2 flex-wrap">
+                <div className="flex flex-col items-center gap-0.5">
+                  <div className="w-12 h-12 rounded-xl bg-amber-500/20 border-2 border-amber-400 flex items-center justify-center font-brush text-3xl text-amber-200">
+                    {question.kanji}
                   </div>
-                </React.Fragment>
-              ))}
-              <span className="text-amber-400 font-black text-lg">=</span>
-              <div className="w-12 h-12 rounded-xl bg-amber-500/20 border-2 border-amber-400 flex items-center justify-center font-brush text-3xl text-amber-200">
-                {question.kanji}
+                  <span className="text-[9px] font-black text-amber-300">正解</span>
+                </div>
+                <span className="text-slate-500 font-black text-sm">vs</span>
+                {question.dummies.slice(0, 3).map((d) => (
+                  <div key={d} className="flex flex-col items-center gap-0.5">
+                    <div className="w-12 h-12 rounded-xl bg-slate-800 border border-slate-600 flex items-center justify-center font-kanji text-2xl font-bold text-slate-300">
+                      {d}
+                    </div>
+                    <span className="text-[9px] font-bold text-slate-500">注意</span>
+                  </div>
+                ))}
               </div>
-            </div>
+            ) : (
+              <div className="flex items-center justify-center gap-2 flex-wrap">
+                {question.slots.map((slot, idx) => (
+                  <React.Fragment key={`${slot}-${idx}`}>
+                    {idx > 0 && (
+                      <span className="text-amber-400 font-black text-lg">+</span>
+                    )}
+                    <div className="washi-tile w-12 h-12 rounded-xl flex items-center justify-center text-2xl">
+                      <KanjiPartGlyph part={slot} />
+                    </div>
+                  </React.Fragment>
+                ))}
+                <span className="text-amber-400 font-black text-lg">=</span>
+                <div className="w-12 h-12 rounded-xl bg-amber-500/20 border-2 border-amber-400 flex items-center justify-center font-brush text-3xl text-amber-200">
+                  {question.kanji}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="rounded-xl bg-cyan-950/40 border border-cyan-500/35 p-3 mb-3">

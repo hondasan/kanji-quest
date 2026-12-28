@@ -14,7 +14,7 @@ export const BADGES: BadgeDefinition[] = [
   { id: 'collector-30', name: '図鑑見習い', icon: '📖', description: '漢字を30字以上登録する', color: 'from-amber-600 to-amber-400' },
   { id: 'collector-100', name: '百字の賢者', icon: '📚', description: '漢字を100字以上登録する', color: 'from-slate-300 to-cyan-300' },
   { id: 'collector-200', name: '二百字の剣豪', icon: '💎', description: '漢字を200字以上登録する', color: 'from-cyan-300 to-violet-400' },
-  { id: 'collector-300', name: '漢検5級大博士', icon: '🌟', description: '全300字をすべて図鑑に登録する', color: 'from-rose-400 via-amber-300 to-cyan-400' },
+  { id: 'collector-300', name: '漢検5級大博士', icon: '🌟', description: `全${KANJI_QUESTIONS.length}字をすべて図鑑に登録する`, color: 'from-rose-400 via-amber-300 to-cyan-400' },
   { id: 'group-water', name: 'さんずい博士', icon: '💧', description: '「水・氵」グループの漢字を全登録', color: 'from-sky-400 to-blue-600' },
   { id: 'group-word', name: 'ごんべん博士', icon: '💬', description: '「言・ごんべん」グループの漢字を全登録', color: 'from-indigo-400 to-violet-500' },
   { id: 'group-nyo', name: 'にょうの達人', icon: '🧭', description: '「辶・廴・走」グループの漢字を全登録', color: 'from-emerald-400 to-cyan-500' },

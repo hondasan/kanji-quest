@@ -454,7 +454,9 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
                 {typeLabel}
               </span>
               <span className="px-2 py-0.5 rounded-full bg-slate-800 text-amber-200 text-[10px] font-black">
-                {LAYOUT_LABEL[question.layout]}（{slotCount}部品）
+                {question.layout === 'single'
+                  ? '見きわめ（4択）'
+                  : `${LAYOUT_LABEL[question.layout]}（${slotCount}部品）`}
               </span>
             </div>
             <span className="text-[10px] font-black text-slate-500">
@@ -533,6 +535,13 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
                         {question.kanji}
                       </span>
                     </div>
+                  </div>
+                )}
+
+                {/* ===== 1パーツ（見きわめ4択） ===== */}
+                {question.layout === 'single' && (
+                  <div className="w-full h-full">
+                    {renderSlotBox(0, 'w-full h-full', 'slot-normal', '選ぶ', 'text-6xl')}
                   </div>
                 )}
 

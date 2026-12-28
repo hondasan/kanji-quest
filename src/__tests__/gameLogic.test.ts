@@ -78,21 +78,32 @@ describe('gameLogic', () => {
     expect(ids.size).toBe(tray.length);
   });
 
+  it('builds tray parts for single layout with 4 choices (1 correct + >=3 dummies)', () => {
+    const q = KANJI_QUESTIONS.find((item) => item.layout === 'single')!;
+    const tray = buildTrayParts(q, 2, createSeededRng(7));
+    expect(tray.length).toBe(4);
+    expect(tray.filter((p) => !p.isDummy).map((p) => p.text)).toEqual([q.kanji]);
+    expect(tray.filter((p) => p.isDummy).length).toBe(3);
+    const texts = new Set(tray.map((p) => p.text));
+    expect(texts.size).toBe(4);
+  });
+
   it('injects revenge weak kanji when roll succeeds', () => {
     const save = createDefaultSaveData();
-    save.kanjiProgress['q298'] = {
+    save.kanjiProgress['g5_192'] = {
       solvedCount: 0,
       noMissCount: 0,
       weakScore: 5,
       lastSeenAt: Date.now(),
     };
     const queue = buildStageQueue(STAGES[0], save, () => 0);
-    expect(queue.some((step) => step.isRevenge && step.questionIds.includes('q298'))).toBe(
+    expect(queue.some((step) => step.isRevenge && step.questionIds.includes('g5_192'))).toBe(
       true,
     );
   });
 
-  it('returns exact expected slot counts for all 10 layouts', () => {
+  it('returns exact expected slot counts for all 11 layouts', () => {
+    expect(getExpectedSlotCount('single')).toBe(1);
     expect(getExpectedSlotCount('lr')).toBe(2);
     expect(getExpectedSlotCount('tb')).toBe(2);
     expect(getExpectedSlotCount('tare')).toBe(2);

@@ -12,9 +12,10 @@ import type {
 } from '../types/game';
 
 /**
- * 10種レイアウトの必要スロット数を返す
+ * 11種レイアウトの必要スロット数を返す
  */
-export function getExpectedSlotCount(layout: KanjiLayout): 2 | 3 {
+export function getExpectedSlotCount(layout: KanjiLayout): 1 | 2 | 3 {
+  if (layout === 'single') return 1;
   if (
     layout === 'lcr' ||
     layout === 'tare_tb' ||
@@ -31,6 +32,7 @@ export function getExpectedSlotCount(layout: KanjiLayout): 2 | 3 {
  * レイアウトの日本語ラベル
  */
 export const LAYOUT_LABEL: Record<KanjiLayout, string> = {
+  single: '見きわめ',
   lr: '左右',
   tb: '上下',
   tare: 'たれ',
@@ -125,19 +127,26 @@ export function buildTrayParts(
     isDummy: false,
   }));
 
+  const effectiveDummyCount =
+    question.layout === 'single' ? Math.min(4, Math.max(3, dummyCount)) : dummyCount;
+
   const uniqueDummies = Array.from(
     new Set(question.dummies.filter((d) => !question.slots.includes(d))),
   );
-  const chosenDummies = uniqueDummies.slice(0, Math.min(dummyCount, uniqueDummies.length));
+  const chosenDummies = uniqueDummies.slice(
+    0,
+    Math.min(effectiveDummyCount, uniqueDummies.length),
+  );
 
-  if (chosenDummies.length < dummyCount) {
+  if (chosenDummies.length < effectiveDummyCount) {
     const usedSet = new Set([...question.slots, ...chosenDummies]);
-    const fallbackPool = seededShuffle(
-      KANJI_QUESTIONS.flatMap((q) => q.dummies),
-      rng,
-    );
+    const poolSource =
+      question.layout === 'single'
+        ? KANJI_QUESTIONS.filter((q) => q.layout === 'single').map((q) => q.kanji)
+        : KANJI_QUESTIONS.filter((q) => q.layout !== 'single').flatMap((q) => q.dummies);
+    const fallbackPool = seededShuffle(poolSource, rng);
     for (const candidate of fallbackPool) {
-      if (chosenDummies.length >= dummyCount) break;
+      if (chosenDummies.length >= effectiveDummyCount) break;
       if (!usedSet.has(candidate)) {
         usedSet.add(candidate);
         chosenDummies.push(candidate);
@@ -204,7 +213,7 @@ function pickPrioritizedIds(
   const ordered = [...weak, ...unseen, ...mastered];
   const picked = ordered.slice(0, count);
 
-  // プールが足りない場合は全300問から補充
+  // プールが足りない場合は全問から補充
   if (picked.length < count) {
     const rest = seededShuffle(
       KANJI_QUESTIONS.map((q) => q.id).filter(

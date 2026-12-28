@@ -1,9 +1,11 @@
 /**
- * 漢字の構造レイアウト（全10種）
+ * 漢字の構造レイアウト（全11種）
+ * 1パーツ（1種）: single（分解できない単体字・見きわめ4択）
  * 2パーツ（5種）: lr, tb, tare, nyo, kamae
  * 3パーツ（5種）: lcr, tare_tb, l_tb, lr_b, t_lr
  */
 export type KanjiLayout =
+  | 'single'
   | 'lr'
   | 'tb'
   | 'lcr'

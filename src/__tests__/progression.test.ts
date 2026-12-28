@@ -88,8 +88,8 @@ describe('progression & dopamine loop', () => {
 
   it('detects card evolution, levels up, unlocks blue slash, and claims chest/mission rewards', () => {
     const initial = createDefaultSaveData('2026-12-28');
-    // 2回クリア済み(銅)の q001 をもう1回クリア → 銀へ進化
-    initial.kanjiProgress['q001'] = {
+    // 2回クリア済み(銅)の g5_192 をもう1回クリア → 銀へ進化
+    initial.kanjiProgress['g5_192'] = {
       solvedCount: 2,
       noMissCount: 2,
       weakScore: 0,
@@ -100,7 +100,7 @@ describe('progression & dopamine loop', () => {
       initial,
       [
         {
-          questionId: 'q001',
+          questionId: 'g5_192',
           kanji: '歴',
           solved: true,
           elapsedMs: 2000,
@@ -124,7 +124,7 @@ describe('progression & dopamine loop', () => {
     expect(applied.newLevel).toBe(2);
     expect(applied.newlyUnlockedSlashes).toContain('blue');
     expect(applied.evolvedCards).toEqual([
-      { questionId: 'q001', kanji: '歴', from: 'bronze', to: 'silver' },
+      { questionId: 'g5_192', kanji: '歴', from: 'bronze', to: 'silver' },
     ]);
     expect(applied.next.streakDays).toBe(1);
 

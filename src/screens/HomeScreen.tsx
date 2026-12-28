@@ -70,7 +70,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/45 text-[10px] font-black text-amber-200 mb-1">
               <span>漢検5級 完全対応</span>
               <span className="opacity-50">|</span>
-              <span>全{totalKanji}字・10構造</span>
+              <span>全{totalKanji}字・小5/6完全網羅</span>
             </div>
             <h1 className="font-brush text-[26px] sm:text-4xl text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-yellow-100 to-rose-300 tracking-wide leading-tight drop-shadow whitespace-nowrap">
               漢字部品パズルバトル
@@ -333,8 +333,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <div className="w-8 h-8 rounded-lg bg-cyan-500/25 flex items-center justify-center mb-1">
               <BookOpen className="w-4.5 h-4.5 text-cyan-300" />
             </div>
-            <div className="font-black text-sm text-white">部首図鑑 300字</div>
-            <div className="text-[10px] text-cyan-200/80">検索・学年進捗・解説</div>
+            <div className="font-black text-sm text-white">部首図鑑 {KANJI_QUESTIONS.length}字</div>
+            <div className="text-[10px] text-cyan-200/80">小5全193・小6全191</div>
           </button>
         </div>
 

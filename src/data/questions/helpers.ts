@@ -1,11 +1,15 @@
 import type { KanjiLayout, KanjiQuestion, QuestionType } from '../../types/game';
-import { TARGET_READINGS } from './targetReadings';
 
+/**
+ * 1問タプル定義（targetReading 内包型で読みズレを防止）
+ * [id, kanji, grade, reading, targetReading, type, prompt, layout, slots, dummies, radicalName, radicalGroup, radicalMeaning, etymology, confusable?]
+ */
 export type QuestionTuple = [
   id: string,
   kanji: string,
   grade: 2 | 3 | 4 | 5 | 6,
   reading: string,
+  targetReading: string,
   type: QuestionType,
   prompt: string,
   layout: KanjiLayout,
@@ -25,6 +29,7 @@ export function toQuestions(rows: QuestionTuple[]): KanjiQuestion[] {
       kanji,
       grade,
       reading,
+      targetReading,
       type,
       prompt,
       layout,
@@ -41,7 +46,7 @@ export function toQuestions(rows: QuestionTuple[]): KanjiQuestion[] {
       grade,
       kanken: 5,
       reading,
-      targetReading: TARGET_READINGS[id] ?? reading,
+      targetReading,
       type,
       prompt,
       layout,

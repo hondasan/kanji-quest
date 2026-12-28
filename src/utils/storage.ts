@@ -89,7 +89,7 @@ export function loadSaveData(todayKey: string = getTodayDateKey()): PlayerSaveDa
     const levelInfo = getLevelInfo(exp);
     const autoUnlocked = getAutoUnlockedSlashesForLevel(levelInfo.level);
 
-    const savedSlashes = Array.isArray(parsed.unlockedSlashes)
+    const savedSlashes: SlashStyleId[] = Array.isArray(parsed.unlockedSlashes)
       ? parsed.unlockedSlashes.filter((id): id is SlashStyleId =>
           VALID_SLASH_IDS.includes(id as SlashStyleId),
         )

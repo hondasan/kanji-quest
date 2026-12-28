@@ -352,6 +352,126 @@ export const KanjiPartGlyph: React.FC<KanjiPartGlyphProps> = ({
     );
   }
 
+  // ===== 日本の新字体100%準拠・重要偏旁SVG =====
+  // 「銭・浅・残」の右側（横棒2本＋斜めの戈＋払い＋点）※中国簡体字「戋」と明確に差別化！
+  if (part === '㦮') {
+    return (
+      <svg viewBox="0 0 100 100" className={`w-[0.95em] h-[0.95em] inline-block ${className}`} fill="none" stroke={strokeColor} strokeLinecap="round" strokeLinejoin="round">
+        <line x1="16" y1="28" x2="72" y2="22" strokeWidth="8" />
+        <line x1="18" y1="48" x2="78" y2="41" strokeWidth="8" />
+        <path d="M 44 10 Q 48 56 76 88 Q 84 93 88 76" strokeWidth="8" />
+        <path d="M 74 56 Q 52 78 18 90" strokeWidth="7.5" />
+        <path d="M 66 8 L 78 18" strokeWidth="7.5" />
+      </svg>
+    );
+  }
+
+  // 「検・険・験」の右側（日本新字体：人＋横棒一＋口＋人/ハ）
+  if (part === '㑒') {
+    return (
+      <svg viewBox="0 0 100 100" className={`w-[0.95em] h-[0.95em] inline-block ${className}`} fill="none" stroke={strokeColor} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M 50 8 Q 34 28 12 40" strokeWidth="7.5" />
+        <path d="M 50 8 Q 66 28 88 40" strokeWidth="7.5" />
+        <line x1="26" y1="36" x2="74" y2="36" strokeWidth="7.5" />
+        <rect x="24" y="48" width="52" height="19" rx="2" strokeWidth="6.5" />
+        <path d="M 38 69 Q 32 82 14 92" strokeWidth="7.5" />
+        <path d="M 62 69 Q 68 82 86 92" strokeWidth="7.5" />
+      </svg>
+    );
+  }
+
+  // 「均」の右側（勹の中に斜め2画「冫」＝日本新字体）
+  if (part === '匀') {
+    return (
+      <svg viewBox="0 0 100 100" className={`w-[0.95em] h-[0.95em] inline-block ${className}`} fill="none" stroke={strokeColor} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M 38 10 Q 30 28 16 42" strokeWidth="7.5" />
+        <path d="M 32 28 L 80 28 L 76 74 Q 74 90 56 88" strokeWidth="7.5" />
+        <path d="M 28 48 L 48 56" strokeWidth="7.5" />
+        <path d="M 22 78 L 54 64" strokeWidth="7.5" />
+      </svg>
+    );
+  }
+
+  // 「構・講」の右側（横棒2＋縦棒2＋横棒＋下の再）
+  if (part === '冓') {
+    return (
+      <svg viewBox="0 0 100 100" className={`w-[0.95em] h-[0.95em] inline-block ${className}`} fill="none" stroke={strokeColor} strokeLinecap="round" strokeLinejoin="round">
+        <line x1="20" y1="18" x2="80" y2="18" strokeWidth="6.5" />
+        <line x1="24" y1="30" x2="76" y2="30" strokeWidth="6" />
+        <line x1="36" y1="10" x2="36" y2="42" strokeWidth="6.5" />
+        <line x1="64" y1="10" x2="64" y2="42" strokeWidth="6.5" />
+        <line x1="12" y1="42" x2="88" y2="42" strokeWidth="6.5" />
+        <rect x="24" y="52" width="52" height="36" rx="2" strokeWidth="6" />
+        <line x1="50" y1="52" x2="50" y2="74" strokeWidth="6" />
+        <line x1="14" y1="74" x2="86" y2="74" strokeWidth="6.5" />
+      </svg>
+    );
+  }
+
+  // 「復・複・腹」の右側（𠂉＋日＋夂）
+  if (part === '复') {
+    return (
+      <svg viewBox="0 0 100 100" className={`w-[0.95em] h-[0.95em] inline-block ${className}`} fill="none" stroke={strokeColor} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M 32 8 Q 26 20 18 28" strokeWidth="6.5" />
+        <line x1="28" y1="18" x2="80" y2="18" strokeWidth="6.5" />
+        <rect x="26" y="28" width="48" height="24" rx="2" strokeWidth="6" />
+        <line x1="26" y1="40" x2="74" y2="40" strokeWidth="5.5" />
+        <path d="M 40 54 Q 30 68 18 76" strokeWidth="6.5" />
+        <path d="M 34 62 L 68 62 Q 52 80 18 92" strokeWidth="6.5" />
+        <path d="M 34 68 Q 56 82 84 92" strokeWidth="6.5" />
+      </svg>
+    );
+  }
+
+  // 「低・底」の右側（下が横棒一の日本新字体）
+  if (part === '氐') {
+    return (
+      <svg viewBox="0 0 100 100" className={`w-[0.95em] h-[0.95em] inline-block ${className}`} fill="none" stroke={strokeColor} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M 70 12 Q 48 18 24 22" strokeWidth="7.5" />
+        <line x1="24" y1="22" x2="24" y2="74" strokeWidth="7.5" />
+        <path d="M 14 78 L 54 68" strokeWidth="7.5" />
+        <line x1="24" y1="42" x2="80" y2="42" strokeWidth="7.5" />
+        <path d="M 52 18 Q 58 60 80 86 Q 86 90 88 74" strokeWidth="7.5" />
+        <line x1="26" y1="88" x2="62" y2="88" strokeWidth="7" />
+      </svg>
+    );
+  }
+
+  // わかんむり（点のない「冖」＝確・写・軍など）
+  if (part === '冖') {
+    return (
+      <svg viewBox="0 0 100 100" className={`w-[0.95em] h-[0.95em] inline-block ${className}`} fill="none" stroke={strokeColor} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M 16 62 L 16 38 L 84 38 L 84 62" strokeWidth="9.5" />
+      </svg>
+    );
+  }
+
+  // つかんむり・おいかんむり等で使う「刂」等は既定義
+  // しめすへん「礻」（点1つを明確描画）
+  if (part === '礻') {
+    return (
+      <svg viewBox="0 0 100 100" className={`w-[0.95em] h-[0.95em] inline-block ${className}`} fill="none" stroke={strokeColor} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M 46 12 L 56 22" strokeWidth="8.5" />
+        <path d="M 24 36 L 68 36 Q 52 58 20 74" strokeWidth="8" />
+        <line x1="50" y1="48" x2="50" y2="90" strokeWidth="8" />
+        <path d="M 54 54 L 74 68" strokeWidth="7.5" />
+      </svg>
+    );
+  }
+
+  // ころもへん「衤」（点2つを明確描画）
+  if (part === '衤') {
+    return (
+      <svg viewBox="0 0 100 100" className={`w-[0.95em] h-[0.95em] inline-block ${className}`} fill="none" stroke={strokeColor} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M 44 10 L 54 20" strokeWidth="8" />
+        <path d="M 20 34 L 66 34 Q 48 58 18 72" strokeWidth="7.5" />
+        <line x1="48" y1="46" x2="48" y2="90" strokeWidth="7.5" />
+        <path d="M 76 42 L 60 56" strokeWidth="7" />
+        <path d="M 52 54 L 78 72" strokeWidth="7.5" />
+      </svg>
+    );
+  }
+
   return (
     <span className={`font-kanji font-black leading-none select-none ${className}`}>
       {part}

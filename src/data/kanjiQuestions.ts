@@ -1,19 +1,21 @@
 import type { KanjiQuestion, RadicalGroupInfo } from '../types/game';
-import { GRADE34_CORE_QUESTIONS } from './questions/grade34Core';
-import { GRADE5_PART1_QUESTIONS } from './questions/grade5Part1';
-import { GRADE5_PART2_QUESTIONS } from './questions/grade5Part2';
-import { GRADE6_PART1_QUESTIONS } from './questions/grade6Part1';
-import { GRADE6_PART2_QUESTIONS } from './questions/grade6Part2';
+import { GRADE234_BASE_QUESTIONS } from './questions/grade234Base';
+import { GRADE5A_QUESTIONS } from './questions/grade5A';
+import { GRADE5B_QUESTIONS } from './questions/grade5B';
+import { GRADE6A_QUESTIONS } from './questions/grade6A';
+import { GRADE6B_QUESTIONS } from './questions/grade6B';
 
 /**
- * 漢検5級合格レベル 全300問（重複なし300字・全10レイアウト・100%正確分解）
+ * 漢検5級合格レベル 全450問
+ * 小学5年生 公式193字 + 小学6年生 公式191字 = 全384字100%完全網羅 + 小2〜4土台66字
+ * 重複なし450字・全11レイアウト（見きわめ4択＋10パズル構造）・日本新字体完全準拠
  */
 export const KANJI_QUESTIONS: KanjiQuestion[] = [
-  ...GRADE34_CORE_QUESTIONS,
-  ...GRADE5_PART1_QUESTIONS,
-  ...GRADE5_PART2_QUESTIONS,
-  ...GRADE6_PART1_QUESTIONS,
-  ...GRADE6_PART2_QUESTIONS,
+  ...GRADE234_BASE_QUESTIONS,
+  ...GRADE5A_QUESTIONS,
+  ...GRADE5B_QUESTIONS,
+  ...GRADE6A_QUESTIONS,
+  ...GRADE6B_QUESTIONS,
 ];
 
 export const KANJI_QUESTION_MAP: Record<string, KanjiQuestion> = Object.fromEntries(
